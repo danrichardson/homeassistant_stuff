@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HA Power Measure - local demo (synthetic data)</title>
+  <style>
+    /* A few Home Assistant theme variables so the card looks as it will on a dashboard. */
+    :root, :root[data-theme="dark"] {
+      --card-background-color: #1c1c1c;
+      --primary-text-color: #e1e1e1;
+      --secondary-text-color: #9b9b9b;
+      --primary-color: #03a9f4;
+      --text-primary-color: #ffffff;
+      --divider-color: rgba(225, 225, 225, 0.22);
+      --secondary-background-color: #282828;
+      --warning-color: #ffa600;
+      --error-color: #db4437;
+      --page-bg: #111111;
+    }
+    :root[data-theme="light"] {
+      --card-background-color: #ffffff;
+      --primary-text-color: #212121;
+      --secondary-text-color: #727272;
+      --primary-color: #03a9f4;
+      --text-primary-color: #ffffff;
+      --divider-color: rgba(0, 0, 0, 0.12);
+      --secondary-background-color: #e5e5e5;
+      --warning-color: #a65b00;
+      --error-color: #c62828;
+      --page-bg: #fafafa;
+    }
+    body { margin: 0; background: var(--page-bg); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    .banner { font-size: 13px; color: var(--secondary-text-color); margin-bottom: 12px; }
+    .banner b { color: var(--warning-color); }
+    nav { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+    nav a { color: var(--primary-color); }
+    nav a.on { font-weight: 700; text-decoration: none; color: var(--primary-text-color); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="banner"><b>Local demo.</b> A simulated Home Assistant with SYNTHETIC data. Scenario:</div>
+    <nav id="scenarios"></nav>
+    <div id="mount"></div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
