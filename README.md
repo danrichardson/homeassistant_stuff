@@ -1,10 +1,9 @@
-﻿# homeassistant_stuff
+﻿# Home Assistant setup notes and historical examples
 
-This is a collection of my Home Assistant works-in-progress
+This repo records how my Home Assistant setup is organized and preserves older dashboard, automation, and helper examples.
 
-The first commit is my primary dashboard that adapts whether it is on a mobile device or laptop.
+Start with the [Home Assistant setup guide](docs/home-assistant-setup.md) to find and inspect the live system. The [repository audit](docs/home-assistant-audit-2026-11-19.md) explains how the older exports compare with the current deployment.
 
-I included some raw files, and some scripts that broke those files into smaller chunks (helpers)
+Home Assistant is the source of truth for the running configuration. The Proxmox cluster backs up the Home Assistant VM. See the [setup guide](docs/home-assistant-setup.md) for the VM and cluster details. Save a dated, sanitized export here when it helps document a significant change.
 
-Added a YouTube walkthrough of the dashboard. 
-https://www.youtube.com/shorts/WZHswTk4Gow
+The original dashboard was designed for phones and laptops. [Watch the original dashboard walkthrough](https://www.youtube.com/shorts/WZHswTk4Gow).
