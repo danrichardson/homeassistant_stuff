@@ -19,7 +19,7 @@ import {
   sameRange,
   type Mode,
 } from "../chart/selection-model";
-import { sourceLabel } from "../data/coverage";
+import { NEGLIGIBLE_FILLED_FRACTION, sourceLabel } from "../data/coverage";
 import {
   describeFetchError,
   fetchRawHistory,
@@ -48,18 +48,28 @@ import {
   formatStateValue,
   formatValue,
   localInputToUtcMs,
+  sameDay,
   utcMsToLocalInput,
   zoneOffsetMs,
 } from "../ui/format";
 import { VERSION } from "../version";
 import { parseConfig, type ResolvedConfig, type ResolvedSeries } from "./config";
-import { iconClock, iconInfo, iconMeasure, iconPlus, iconZoomIn, iconZoomOut } from "./icons";
+import { iconClock, iconClose, iconInfo, iconMeasure, iconPlus, iconZoomIn, iconZoomOut } from "./icons";
 import { cardStyles } from "./styles";
 
 /** Up to this many hours the raw history is fetched once and reused for every selection. */
 const RAW_WINDOW_MAX_HOURS = 48;
 
-const DISCLAIMER = "Estimated from sampled power, not a utility meter reading.";
+/**
+ * Compact mode (`compact: true`): the card is a plain graph until it is touched. The chart is 168 px, which with
+ * the 8 px padding is 184 px: exactly three rows of the sections grid (56 px rows, 8 px gaps). A selection opens
+ * the full result panel under it, as on the full card; with `fixed_height: true` the result is one line over the
+ * time axis instead and the card never grows.
+ */
+const COMPACT_CHART_HEIGHT = 168;
+const COMPACT_PADDING = 8;
+const GRID_ROW_PX = 56;
+const GRID_GAP_PX = 8;
 
 interface SeriesRuntime {
   spec: ResolvedSeries;
@@ -107,14 +117,20 @@ interface ColumnGroup {
   text: string;
   short: string;
   dur: string;
-  lines: string[];
+  /** The full times carry dates that the short form drops. */
+  dated: boolean;
   pick: (res: SeriesResult) => QuantityResult | undefined;
 }
+
+/** What a tooltip says: fixed lines, or lines decided when it opens (from what is on screen then). None: it does not open. */
+type TipLines = string[] | ((el: HTMLElement) => string[]);
 
 /** The one shared tooltip behind every (i) icon. Positioned inside the result panel. */
 interface TipState {
   owner: string;
-  left: number;
+  /** Exactly one of left / right is set: from the icon rightward, or leftward when that would leave the panel. */
+  left: number | null;
+  right: number | null;
   /** Exactly one of top / bottom is set: open downward from the icon, or upward over the chart. */
   top: number | null;
   bottom: number | null;
@@ -137,6 +153,7 @@ export class PowerMeasureCard extends LitElement {
     _showTimes: { state: true },
     _combine: { state: true },
     _tip: { state: true },
+    _engaged: { state: true },
   };
 
   declare _mode: Mode;
@@ -151,6 +168,8 @@ export class PowerMeasureCard extends LitElement {
   /** Several ranges: "total" adds them up per series; "compare" shows each range side by side. */
   declare _combine: "total" | "compare";
   declare _tip: TipState | null;
+  /** Compact mode, touch: the card was tapped, so its toolbar stays up until a tap lands somewhere else. */
+  declare _engaged: boolean;
 
   private _config: ResolvedConfig | null = null;
   private _hass: HassLike | null = null;
@@ -168,6 +187,8 @@ export class PowerMeasureCard extends LitElement {
   private _fitKey: unknown[] | null = null;
   private _fitFlags: readonly string[] = [];
   private _fitCap: number | null = null;
+  /** The result table being watched for size changes that no card resize announces (a late font, new content). */
+  private _watched: Element | null = null;
   private _timer: number | undefined;
   private readonly _loadGuard = createLatestGuard();
   private readonly _measureGuard = createLatestGuard();
@@ -187,6 +208,7 @@ export class PowerMeasureCard extends LitElement {
     this._showTimes = false;
     this._combine = "total";
     this._tip = null;
+    this._engaged = false;
   }
 
   // --- Home Assistant card contract ---------------------------------------
@@ -208,15 +230,32 @@ export class PowerMeasureCard extends LitElement {
     this._maybeLoad();
   }
 
+  /** The chart's height in px when it is fixed: the `height` option, else the compact height; null leaves it to the chart. */
+  private _chartHeight(cfg: ResolvedConfig): number | null {
+    return cfg.height ?? (cfg.compact ? COMPACT_CHART_HEIGHT : null);
+  }
+
+  /** Compact: the card's height in px with nothing selected (with `fixed_height`, always; the debug drawer adds to it). */
+  private _compactHeight(cfg: ResolvedConfig): number {
+    return (this._chartHeight(cfg) ?? COMPACT_CHART_HEIGHT) + 2 * COMPACT_PADDING;
+  }
+
   getCardSize(): number {
-    return 6;
+    const cfg = this._config;
+    return cfg?.compact ? Math.ceil(this._compactHeight(cfg) / 50) : 6;
   }
 
   /**
    * Sections-layout hint: span the full section width with automatic height.
    * (The chart is drawn by pixel width, so a wider card means finer selection.)
+   * A compact card of a fixed height asks for the rows that hold it.
    */
-  getGridOptions(): { columns: "full"; rows: "auto"; min_columns: number } {
+  getGridOptions(): { columns: "full"; rows: number | "auto"; min_columns: number; min_rows?: number } {
+    const cfg = this._config;
+    if (cfg?.fixedHeight && !cfg.debug) {
+      const rows = Math.ceil((this._compactHeight(cfg) + GRID_GAP_PX) / (GRID_ROW_PX + GRID_GAP_PX));
+      return { columns: "full", rows, min_columns: 6, min_rows: rows };
+    }
     return { columns: "full", rows: "auto", min_columns: 6 };
   }
 
@@ -254,16 +293,23 @@ export class PowerMeasureCard extends LitElement {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
     cancelAnimationFrame(this._resizeRaf);
+    document.removeEventListener("pointerdown", this._onDocPointerDown, true);
   }
+
+  /** Compact mode: a press anywhere outside the card puts its toolbar away again. */
+  private readonly _onDocPointerDown = (e: PointerEvent): void => {
+    if (this._engaged && !e.composedPath().includes(this)) this._engaged = false;
+  };
 
   override connectedCallback(): void {
     super.connectedCallback();
     // Whether a result table has room is decided from the card's own width.
     this._resizeObserver = new ResizeObserver(() => {
       cancelAnimationFrame(this._resizeRaf);
-      this._resizeRaf = requestAnimationFrame(() => this._fitTable());
+      this._resizeRaf = requestAnimationFrame(() => this._fitAll());
     });
     this._resizeObserver.observe(this);
+    document.addEventListener("pointerdown", this._onDocPointerDown, true);
     this._syncTimer();
     this._maybeLoad();
   }
@@ -273,7 +319,77 @@ export class PowerMeasureCard extends LitElement {
   }
 
   protected override updated(_changed: PropertyValues): void {
+    this._fitAll();
+  }
+
+  private _fitAll(): void {
+    this._fitHead();
     this._fitTable();
+    this._fitStrip();
+  }
+
+  /**
+   * The head of the result panel stays on one line: when it is short of room the times go short (h1), then Clear
+   * becomes an x (h2), and only then does it wrap (h3).
+   */
+  private _fitHead(): void {
+    const row = this.renderRoot.querySelector<HTMLElement>(".result:not(.strip) .row1");
+    if (!row) return;
+    for (let level = 0; level <= 3; level++) {
+      for (let i = 1; i <= 3; i++) row.classList.toggle(`h${i}`, level >= i);
+      if (row.scrollWidth <= row.clientWidth) break;
+    }
+  }
+
+  /**
+   * Fitting the compact card's one-line result. Same rule as the table: show everything if it fits, give up the
+   * cheapest thing first, scroll last. The line's `data-fit` is how much was given up (classes f1..f5 add up, and
+   * CSS hides the parts):
+   *   0  everything: the range's times, its length, every series' name and figure
+   *   1  no times (the band on the chart shows them, and the (i) has them); then names are cut to exactly the
+   *      room that is left (`--nm-cap`), as long as each keeps about six letters
+   *   2  names become their dots (hover, focus or tap a figure names it); one series: no average
+   *   3  fewer digits, and the unit once instead of after every figure
+   *   4  no length (the band shows it)
+   *   5  only the main figure of each series (no cost, no extremes: the tooltips have them)
+   * Beyond that it scrolls sideways.
+   */
+  private static readonly MIN_STRIP_NAME_PX = 46;
+
+  private _fitStrip(): void {
+    const line = this.renderRoot.querySelector<HTMLElement>(".strip .line");
+    if (!line) return;
+    const set = (level: number, cap: number | null): void => {
+      line.dataset.fit = String(level);
+      for (let i = 1; i <= 5; i++) line.classList.toggle(`f${i}`, level >= i);
+      if (cap === null) line.style.removeProperty("--nm-cap");
+      else line.style.setProperty("--nm-cap", `${cap}px`);
+    };
+    /** How many pixels the line is short by (nothing in it shrinks by itself). */
+    const missing = (): number => line.scrollWidth - line.clientWidth;
+    set(0, null);
+    if (missing() <= 1) return;
+    set(1, null);
+    const short = missing();
+    if (short <= 1) return;
+    // Names give exactly what is missing: the longest are cut first, down to one common width.
+    const widths = [...line.querySelectorAll<HTMLElement>(".chip .nm")].map((n) => n.getBoundingClientRect().width).sort((a, b) => a - b);
+    let room = widths.reduce((t, w) => t + w, 0) - short - 1;
+    let cap = 0;
+    for (const [i, w] of widths.entries()) {
+      cap = room / (widths.length - i);
+      if (w > cap) break; // this name and every longer one is cut to `cap`
+      room -= w; // short enough to stay whole
+    }
+    cap = Math.floor(cap);
+    if (widths.length > 0 && cap >= PowerMeasureCard.MIN_STRIP_NAME_PX) {
+      set(1, cap);
+      if (missing() <= 1) return;
+    }
+    for (let level = 2; level <= 5; level++) {
+      set(level, null);
+      if (missing() <= 1) return;
+    }
   }
 
   /**
@@ -324,6 +440,11 @@ export class PowerMeasureCard extends LitElement {
     const scroll = this.renderRoot.querySelector<HTMLElement>(".result .scroll");
     const table = scroll?.querySelector<HTMLTableElement>("table.ranges");
     const panel = scroll?.closest<HTMLElement>(".result");
+    if (this._watched !== (table ?? null)) {
+      if (this._watched) this._resizeObserver?.unobserve(this._watched);
+      if (table) this._resizeObserver?.observe(table);
+      this._watched = table ?? null;
+    }
     if (!scroll || !table || !panel) {
       this._fitKey = null;
       return;
@@ -337,28 +458,32 @@ export class PowerMeasureCard extends LitElement {
       else table.style.setProperty("--name-cap", `${cap}px`);
     };
 
-    // The same table at the same width: nothing to decide again (a tooltip opening re-renders the card).
-    const key = [table, this.clientWidth, this._combine, this._measure, this._selections];
+    /** How many pixels the table is too wide for its frame (0 or less: it fits, no scrollbar). Layout pixels only. */
+    const over = (): number => Math.max(table.offsetWidth, scroll.scrollWidth) - scroll.clientWidth;
+    const smallest = PowerMeasureCard.fitFlags(PowerMeasureCard.FIT_SMALLEST).join(" ");
+
+    // The same table at the same width: nothing to decide again (a tooltip opening re-renders the card), unless
+    // it has grown since (a font that arrived late, for one) and no longer fits.
+    const key = [table, (panel.parentElement ?? this).clientWidth, this._combine, this._measure, this._selections];
     if (this._fitKey && key.every((k, i) => k === this._fitKey![i])) {
       apply(this._fitFlags, this._fitCap);
-      return;
+      if (over() <= 0 || this._fitFlags.join(" ") === smallest) return;
     }
 
-    const over = (): number => table.offsetWidth - scroll.clientWidth;
     /** Does this combination fit? With cut names, how much may the names keep (null: none cut)? */
     const test = (lv: readonly number[], atLeast = 0): { fits: boolean; cap: number | null } => {
       const flags = PowerMeasureCard.fitFlags(lv);
       apply(flags, null);
       const missing = over();
-      if (missing <= 1) return { fits: true, cap: null };
+      if (missing <= 0) return { fits: true, cap: null };
       if (lv[0] === 1) {
         // Names give exactly as much as is missing, so they keep all the room there is.
-        const widest = Math.max(0, ...[...table.querySelectorAll<HTMLElement>("td.name .namebox")].map((n) => n.getBoundingClientRect().width));
-        const trial = Math.floor(widest - missing);
+        const widest = Math.max(0, ...[...table.querySelectorAll<HTMLElement>("td.name .namebox")].map((n) => n.offsetWidth));
+        const trial = Math.floor(widest - missing) - 1;
         const least = Math.max(atLeast, lv[3] === 1 ? PowerMeasureCard.MIN_NAME_SNUG_PX : PowerMeasureCard.MIN_NAME_PX);
         if (trial >= least) {
           apply(flags, trial);
-          if (over() <= 1) return { fits: true, cap: trial };
+          if (over() <= 0) return { fits: true, cap: trial };
         }
       }
       return { fits: false, cap: null };
@@ -799,19 +924,27 @@ export class PowerMeasureCard extends LitElement {
 
   // --- (i) tooltips --------------------------------------------------------
 
-  private _openTip(e: Event, owner: string, lines: string[], caution: boolean, pinned: boolean, above: boolean): void {
+  private _openTip(e: Event, owner: string, source: TipLines, caution: boolean, pinned: boolean, above: boolean): void {
     const button = e.currentTarget as HTMLElement;
     const panel = this.renderRoot.querySelector(".result") as HTMLElement | null;
     if (!panel) return;
+    const lines = typeof source === "function" ? source(button) : source;
+    if (lines.length === 0) return; // nothing to say that is not already on screen
     const b = button.getBoundingClientRect();
     const p = panel.getBoundingClientRect();
-    const maxWidth = Math.max(160, Math.min(320, p.width - 16));
-    const left = Math.max(8, Math.min(b.left - p.left - 8, p.width - maxWidth - 8));
+    // Rectangles are in screen pixels; on a zoomed or scaled dashboard those are not the pixels CSS positions in.
+    const k = panel.offsetWidth > 0 && p.width > 0 ? p.width / panel.offsetWidth : 1;
+    const width = p.width / k;
+    const maxWidth = Math.max(160, Math.min(320, width - 16));
+    const fromLeft = (b.left - p.left) / k - 8;
+    // Near the right edge it opens leftward from the icon, so it stays beside what it describes.
+    const leftward = fromLeft + maxWidth > width - 8;
     this._tip = {
       owner,
-      left,
-      top: above ? null : b.bottom - p.top + 6,
-      bottom: above ? p.bottom - b.top + 6 : null,
+      left: leftward ? null : Math.max(8, fromLeft),
+      right: leftward ? Math.max(8, (p.right - b.right) / k - 8) : null,
+      top: above ? null : (b.bottom - p.top) / k + 6,
+      bottom: above ? (p.bottom - b.top) / k + 6 : null,
       maxWidth,
       lines,
       caution,
@@ -823,19 +956,19 @@ export class PowerMeasureCard extends LitElement {
    * An (i) icon. Hover or focus shows the text; a click pins it (for touch).
    * `above`: open over the chart instead of over the numbers underneath.
    */
-  private _info(owner: string, lines: string[], caution: boolean, above = false): TemplateResult {
-    return this._hint(owner, lines, caution, iconInfo, "info", above);
+  private _info(owner: string, lines: TipLines, caution: boolean, above = false, cls = "info"): TemplateResult {
+    return this._hint(owner, lines, caution, iconInfo, cls, above, Array.isArray(lines) ? undefined : "More");
   }
 
   /**
    * A small button whose hover / focus / tap shows `lines` in the shared tooltip: the (i), and in tight spaces
    * the dot that stands for a series or the pill that stands for a range.
    */
-  private _hint(owner: string, lines: string[], caution: boolean, content: TemplateResult, cls: string, above = false, label?: string, guard?: (el: HTMLElement) => boolean): TemplateResult {
+  private _hint(owner: string, lines: TipLines, caution: boolean, content: TemplateResult, cls: string, above = false, label?: string, guard?: (el: HTMLElement) => boolean): TemplateResult {
     return html`<button
       type="button"
       class="${cls} ${caution ? "caution" : ""}"
-      aria-label=${label ?? lines.join(" ")}
+      aria-label=${label ?? (Array.isArray(lines) ? lines.join(" ") : "More")}
       @pointerenter=${(e: PointerEvent) => {
         if (guard && !guard(e.currentTarget as HTMLElement)) return;
         if (e.pointerType === "mouse" && !this._tip?.pinned) this._openTip(e, owner, lines, caution, false, above);
@@ -865,7 +998,7 @@ export class PowerMeasureCard extends LitElement {
       class="tip ${t.caution ? "caution" : ""}"
       role="tooltip"
       style=${styleMap({
-        left: `${t.left}px`,
+        ...(t.left !== null ? { left: `${t.left}px` } : { right: `${t.right}px` }),
         ...(t.top !== null ? { top: `${t.top}px` } : { bottom: `${t.bottom}px` }),
         maxWidth: `${t.maxWidth}px`,
       })}
@@ -895,20 +1028,16 @@ export class PowerMeasureCard extends LitElement {
     const allBad = problems.length === runtime.length;
     const zoomedIn = this._isZoomed();
 
-    return html`
-      <ha-card @keydown=${(e: KeyboardEvent) => this._onKeyDown(e)}>
-        <div class="head">
-          <div>
-            <div class="title">${title}</div>
-            ${now ? html`<div class="now">${now}</div>` : nothing}
-          </div>
-          <div class="toolbar">
+    const compact = cfg.compact;
+    // Compact: the toolbar stays up while the card is in use (tapped, something selected, zoomed, times open).
+    const inUse = this._engaged || this._selections.length > 0 || zoomedIn || this._showTimes || this._addArmed;
+    const toolbar = html`<div class="toolbar">
             ${zoomedIn
               ? html`<button
                   type="button"
                   class="icon plain"
                   aria-label="Zoom out"
-                  title="Back to the previous zoom (or right-click the chart). Double-click shows everything. Shift + wheel or middle-drag pans."
+                  title="Zoom out one step. Double-click: everything."
                   @click=${() => this._zoomBack()}
                 >${iconZoomOut}</button>`
               : nothing}
@@ -918,7 +1047,7 @@ export class PowerMeasureCard extends LitElement {
                 class="icon"
                 aria-pressed=${this._mode === "zoom"}
                 aria-label="Zoom"
-                title="Zoom: drag across the chart to zoom in, click to zoom back out. Right-drag measures."
+                title="Zoom: drag. Click: back out. Right-drag measures."
                 @click=${() => (this._mode = "zoom")}
               >${iconZoomIn}</button>
               <button
@@ -926,7 +1055,7 @@ export class PowerMeasureCard extends LitElement {
                 class="icon"
                 aria-pressed=${this._mode === "measure"}
                 aria-label="Measure"
-                title="Measure: drag across the chart. Ctrl or Shift + drag adds a range. Right-drag zooms, right-click zooms back out."
+                title="Measure: drag. Ctrl + drag adds a range. Right-drag zooms."
                 @click=${() => (this._mode = "measure")}
               >${iconMeasure}</button>
             </div>
@@ -935,11 +1064,29 @@ export class PowerMeasureCard extends LitElement {
               class="icon plain"
               aria-pressed=${this._showTimes}
               aria-label="Enter times"
-              title="Type a start and end time instead of dragging"
+              title="Type the times"
               @click=${() => (this._showTimes = !this._showTimes)}
             >${iconClock}</button>
-          </div>
-        </div>
+          </div>`;
+
+    return html`
+      <ha-card
+        class=${compact ? `compact${inUse ? " on" : ""}` : ""}
+        style=${compact ? `--pm-chart-h:${this._chartHeight(cfg) ?? COMPACT_CHART_HEIGHT}px` : ""}
+        @keydown=${(e: KeyboardEvent) => this._onKeyDown(e)}
+        @pointerdown=${(e: PointerEvent) => {
+          if (compact && e.pointerType !== "mouse") this._engaged = true;
+        }}
+      >
+        ${compact
+          ? toolbar
+          : html`<div class="head">
+              <div>
+                <div class="title">${title}</div>
+                ${now ? html`<div class="now">${now}</div>` : nothing}
+              </div>
+              ${toolbar}
+            </div>`}
 
         ${problems.length > 0
           ? html`<div class="${allBad ? "state error" : "problems"}" role="alert">
@@ -963,10 +1110,15 @@ export class PowerMeasureCard extends LitElement {
       return html`<div class="state error" role="alert">${load.message}</div>`;
     }
     const empty = !this._chartSeries.some((s) => hasData(s.points));
+    // Compact with a fixed height: the result is one line where the time labels are, so nothing below the card moves.
+    const strip = cfg.fixedHeight ? this._renderStrip(cfg) : nothing;
     return html`
-      ${empty ? html`<div class="state" role="status">No history in this period.</div>` : nothing}
+      ${empty ? html`<div class="state empty" role="status">No history in this period.</div>` : nothing}
       <div class="chartwrap">
+        ${cfg.compact && cfg.title ? html`<div class="ctitle">${cfg.title}</div>` : nothing}
         <ha-power-measure-chart
+          .fixedHeight=${this._chartHeight(cfg)}
+          .timeLabels=${strip === nothing}
           .series=${this._chartSeries}
           .view=${this._view}
           .bounds=${this._window}
@@ -984,8 +1136,9 @@ export class PowerMeasureCard extends LitElement {
           @view-changed=${(e: CustomEvent<ViewChangedDetail>) => this._onViewChanged(e)}
           @dblclick=${() => this._resetZoom()}
         ></ha-power-measure-chart>
+        ${strip}
       </div>
-      ${this._renderResult(cfg)}
+      ${cfg.fixedHeight ? nothing : this._renderResult(cfg)}
       ${this._showTimes ? this._renderManual() : nothing}
       ${cfg.debug ? this._renderDebug() : nothing}
     `;
@@ -997,29 +1150,24 @@ export class PowerMeasureCard extends LitElement {
     return `${sels.length} ranges`;
   }
 
-  private _head(sels: readonly TimeRange[], info: TemplateResult, duration?: string): TemplateResult {
+  private _head(sels: readonly TimeRange[], info: TemplateResult | typeof nothing, duration?: string): TemplateResult {
+    const one = sels.length === 1 ? sels[0]! : null;
+    // One range: the times in full, and short for when the head is short of room (the dates then move to a hover).
+    const range = one
+      ? html`<span class="r-f">${this._rangeTitle(one)}</span><span class="r-s" title=${sameDay(one.startMs, one.endMs, this._tz) ? nothing : this._rangeTitle(one)}>${formatRangeShort(one.startMs, one.endMs, this._tz, this._lang)}</span>`
+      : html`${this._rangesLabel(sels)}`;
     return html`
       <div class="row1">
         <span class="left">
-          <span class="range">${this._rangesLabel(sels)}</span>
+          <span class="range">${range}</span>
           ${duration ? html`<span class="dur">${duration}</span>` : nothing}
           ${info}
         </span>
         <span class="actions">
           ${sels.length > 1
             ? html`<span class="seg small" role="group" aria-label="Several ranges">
-                <button
-                  type="button"
-                  aria-pressed=${this._combine === "total"}
-                  title="Add the ranges up"
-                  @click=${() => (this._combine = "total")}
-                >Add up</button>
-                <button
-                  type="button"
-                  aria-pressed=${this._combine === "compare"}
-                  title="Show the ranges side by side"
-                  @click=${() => (this._combine = "compare")}
-                >Compare</button>
+                <button type="button" aria-pressed=${this._combine === "total"} @click=${() => (this._combine = "total")}>Add up</button>
+                <button type="button" aria-pressed=${this._combine === "compare"} @click=${() => (this._combine = "compare")}>Compare</button>
               </span>`
             : nothing}
           <button
@@ -1027,10 +1175,10 @@ export class PowerMeasureCard extends LitElement {
             class="icon plain add"
             aria-pressed=${this._addArmed}
             aria-label="Add a range"
-            title="Add another range: drag again (or hold Ctrl or Shift while dragging)"
+            title="Add a range (or Ctrl + drag)"
             @click=${() => (this._addArmed = !this._addArmed)}
           >${iconPlus}</button>
-          <button type="button" class="plain clear" @click=${() => this._clear()}>Clear</button>
+          <button type="button" class="plain clear" aria-label="Clear" @click=${() => this._clear()}><span class="c-f">Clear</span><span class="c-s">${iconClose}</span></button>
         </span>
       </div>`;
   }
@@ -1084,18 +1232,24 @@ export class PowerMeasureCard extends LitElement {
     return [];
   }
 
-  /** What the (i) says about one result: where it came from and anything worth knowing. */
+  /**
+   * What the (i) says about one result: only what the screen does not already show. The source when it is not the
+   * plain recorder history, the extremes, the cost working, the doubts. Never the times (the head and the bands have
+   * them) and never each range's figure (Compare has those).
+   */
   private _notesFor(r: QuantityResult, costLines: readonly string[] = []): string[] {
-    const lines = [`Source: ${sourceLabel(r)}${r.quality === "estimated" ? " (estimated)" : ""}.`];
+    const lines: string[] = [];
+    const sources = r.parts ? r.parts.map((p) => p.source) : [r.source];
+    if (sources.some((s) => s !== "raw")) lines.push(`Source: ${sourceLabel(r)}${r.quality === "estimated" ? " (estimated)" : ""}.`);
     lines.push(...this._extremeLines(r));
     lines.push(...costLines);
     lines.push(...r.warnings);
-    if (r.parts) {
-      r.parts.forEach((p, i) => {
-        lines.push(`Range ${i + 1}: ${formatRangeLabel(p.range.startMs, p.range.endMs, this._tz, this._lang)}, ${this._partText(p)}`);
-      });
-    }
     return lines;
+  }
+
+  /** Each range's own figure, for the one-line result (it has no Compare view). The numbered tabs on the chart say which is which. */
+  private _partLines(r: QuantityResult): string[] {
+    return (r.parts ?? []).map((p, i) => `Range ${i + 1}: ${this._partText(p)}`);
   }
 
   /** Cost of one result: time-of-use when a schedule is configured, else the flat rate; null when it cannot be priced. */
@@ -1123,11 +1277,164 @@ export class PowerMeasureCard extends LitElement {
 
   /** "~ " in front of a number that is an estimate (bridged gaps, statistics, partial coverage). */
   private _approx(r: QuantityResult): string {
-    return r.quality !== "complete" || r.source !== "raw" || r.filledSeconds > 0 ? "~ " : "";
+    const filled = r.durationSeconds > 0 && r.filledSeconds / r.durationSeconds >= NEGLIGIBLE_FILLED_FRACTION;
+    return r.quality !== "complete" || r.source !== "raw" || filled ? "~ " : "";
   }
 
-  private _disclaimer(r: QuantityResult): string {
-    return r.info.isEnergy ? DISCLAIMER : "Estimated from the recorded readings.";
+  // --- compact mode with a fixed height: the result as one line -------------------
+
+  /** Each selected range with its length, for the (i) of the one-line result (the line itself may not have room for them). */
+  private _whenLines(sels: readonly TimeRange[]): string[] {
+    const one = (r: TimeRange): string => `${this._rangeTitle(r)}, ${formatDuration((r.endMs - r.startMs) / 1000)}`;
+    if (sels.length === 1) return [one(sels[0]!)];
+    return sels.map((r, i) => `Range ${i + 1}: ${one(r)}`);
+  }
+
+  /**
+   * Compact mode with `fixed_height`: the whole result on one line over the time axis (the time labels give way to
+   * it), so selecting never changes the card's height. One series: its figures. Several: a dot and a figure per series, each a
+   * button whose tooltip has the name, the average, the cost and the notes. See `_fitStrip` for narrow cards.
+   */
+  private _renderStrip(cfg: ResolvedConfig): TemplateResult | typeof nothing {
+    const m = this._measure;
+    const sels = this._selections;
+    if (m.kind === "idle" || sels.length === 0) return nothing;
+    const duration = formatDuration(sels.reduce((t, r) => t + (r.endMs - r.startMs), 0) / 1000);
+    let body: TemplateResult;
+    let info: TemplateResult | typeof nothing = nothing;
+    if (m.kind === "loading") {
+      body = html`<span class="m muted">Calculating...</span>`;
+    } else {
+      // The (i) has the times only once the line has dropped them; with nothing else to say it is not shown at all.
+      const timesGone = (el: HTMLElement): boolean => el.closest(".line")?.classList.contains("f1") ?? false;
+      const one = m.results.length === 1 ? this._stripSingle(cfg, m.results[0]!) : null;
+      body = one ? one.body : this._stripChips(cfg, m.results);
+      const notes = one?.lines ?? [];
+      info = this._info("single", (el) => [...(timesGone(el) ? this._whenLines(sels) : []), ...notes], one?.caution ?? false, true, notes.length > 0 ? "info" : "info iw");
+    }
+    return html`
+      <div class="result strip" role="status" aria-live="polite">
+        <div class="line" data-fit="0">
+          <span class="when"><span class="range p1">${this._rangesLabel(sels)}</span><span class="dur p3">${duration}</span></span>
+          ${body}${info}
+          <span class="actions">
+            <button
+              type="button"
+              class="icon plain add"
+              aria-pressed=${this._addArmed}
+              aria-label="Add a range"
+              title="Add a range (or Ctrl + drag)"
+              @click=${() => (this._addArmed = !this._addArmed)}
+            >${iconPlus}</button>
+            <button type="button" class="icon plain x" aria-label="Clear" @click=${() => this._clear()}>${iconClose}</button>
+          </span>
+        </div>
+        ${this._renderTip()}
+      </div>`;
+  }
+
+  /** One series on the one-line result: its figures side by side, and what its (i) says. */
+  private _stripSingle(cfg: ResolvedConfig, res: SeriesResult): { body: TemplateResult; lines: string[]; caution: boolean } {
+    if (res.error !== null || res.outcome === null) {
+      return { body: html`<span class="m muted">Error</span>`, lines: [res.error ?? "Something went wrong."], caution: true };
+    }
+    const r = res.outcome.best;
+    const unit = r.info;
+    const isLevel = unit.kind === "level";
+    if (r.quality === "unavailable" || r.averageValue === null || (!isLevel && r.signedQty === null)) {
+      return {
+        body: html`<span class="m main">No data</span>`,
+        lines: r.warnings.length > 0 ? r.warnings : ["No trustworthy estimate for this range."],
+        caution: true,
+      };
+    }
+    const lang = this._lang;
+    const approx = this._approx(r);
+    const isConsumption = isLevel || r.consumptionQty !== null;
+    const useCost = res.rt.spec.cost && unit.isEnergy;
+    const priced = cfg.tou !== null || cfg.rate?.ok === true;
+    const costInfo = useCost && isConsumption ? this._costOf(cfg, r) : null;
+    const lines = [...this._notesFor(r, costInfo?.lines ?? []), ...this._partLines(r)];
+    if (r.quality === "partial") {
+      lines.push(`Known for ${formatDuration(r.coveredSeconds + r.filledSeconds)} of ${formatDuration(r.durationSeconds)}.`);
+    }
+    if (useCost && cfg.rate?.ok === false) lines.push(`Cost not shown: ${cfg.rate.reason}.`);
+    if (useCost && priced && !isConsumption) lines.push("Cost not shown: readings include negative values, so this is a net amount, not consumption.");
+    const lbl = (text: string): TemplateResult => html` <span class="lbl">${text}</span>`;
+    let body: TemplateResult;
+    if (isLevel) {
+      const u = unit.unit;
+      body = html`<span class="m main">${approx}${formatValue(r.averageValue, u, lang)}${lbl("avg")}</span>
+        ${r.minValue !== null ? html`<span class="m p4">${formatValue(r.minValue, u, lang)}${lbl("low")}</span>` : nothing}
+        ${r.maxValue !== null ? html`<span class="m p4">${formatValue(r.maxValue, u, lang)}${lbl("high")}</span>` : nothing}
+        ${!r.parts && r.firstValue !== null && r.lastValue !== null
+          ? html`<span class="m p4">${this._signed(r.lastValue - r.firstValue, u)}</span>`
+          : nothing}`;
+    } else {
+      const qty = (r.consumptionQty ?? r.signedQty) as number;
+      body = html`<span class="m main">${approx}${formatQty(qty, unit.qtyUnit ?? "", lang)}${isConsumption ? nothing : html` <span class="tag">net</span>`}</span>
+        <span class="m p2">${formatAverage(unit, r.averageValue, lang)}${lbl("avg")}</span>
+        ${costInfo !== null ? html`<span class="m">${approx}${formatCost(costInfo.amount, cfg.currency, lang)}</span>` : nothing}`;
+    }
+    return { body, lines, caution: !r.reliable };
+  }
+
+  /** Several series on the one-line result: a dot, the name (while there is room) and the main figure of each. */
+  private _stripChips(cfg: ResolvedConfig, results: SeriesResult[]): TemplateResult {
+    const lang = this._lang;
+    const { showCost, uniformUnit } = this._multiHeads(cfg, results);
+    const chips = results.map((res, i) => {
+      const name = res.rt.name;
+      const r = res.outcome?.best;
+      const cells = this._cells(cfg, res, r, showCost);
+      const notes = this._rowNotes(cfg, res, showCost);
+      const dot = this._seriesDot(res);
+      const nm = html`<span class="nm">${name}</span>`;
+      // The tooltip of a figure says only what the line does not: the name once it is cut or a dot, and so on.
+      const gone = (el: HTMLElement, q: string): boolean => {
+        const x = el.querySelector<HTMLElement>(q);
+        return !x || x.offsetParent === null;
+      };
+      const nameLine = (el: HTMLElement): string[] => {
+        const x = el.querySelector<HTMLElement>(".nm");
+        return !x || x.offsetParent === null || x.scrollWidth > x.clientWidth ? [name] : [];
+      };
+      if (!cells.ok || !r) {
+        const rest = notes?.lines ?? [];
+        return this._hint(`row${i}`, (el) => [...nameLine(el), ...rest], true, html`${dot}${nm}<span class="v muted">${cells.ok ? "-" : cells.label}</span>`, "chip", true, [name, ...rest].join(". "));
+      }
+      const approx = this._approx(r);
+      const lines: string[] = [];
+      let exact = "";
+      let figure: TemplateResult;
+      if (cells.isLevel) {
+        figure = html`<span class="v">${cells.average}</span>`;
+      } else {
+        const qty = (r.consumptionQty ?? r.signedQty) as number;
+        const unit = r.info.qtyUnit ?? "";
+        const full = `${approx}${formatQty(qty, unit, lang)}`;
+        // The brief form drops the unit when the line ends with it once for everything.
+        const brief = `${approx}${formatQtyBrief(qty, lang)}${uniformUnit === null && unit !== "" ? ` ${unit}` : ""}`;
+        figure = html`<span class="v"><span class="n">${full}</span><span class="n-b">${brief}</span></span>`;
+        exact = `${r.info.qtyLabel} ${full}${r.consumptionQty === null ? " (net)" : ""}`;
+        lines.push(`${averageLabel(r.info)} ${cells.average}`);
+      }
+      const hasCost = !cells.isLevel && cells.cost !== "-";
+      lines.push(...(notes?.lines ?? []), ...this._partLines(r));
+      const cost = hasCost ? html`<span class="v c p4">${cells.cost}</span>` : nothing;
+      const tip = (el: HTMLElement): string[] => [
+        ...nameLine(el),
+        ...(exact && gone(el, ".n") ? [exact] : []), // only while the line shows fewer digits
+        ...(hasCost && gone(el, ".c") ? [`Est. cost ${cells.cost}`] : []),
+        ...lines,
+      ];
+      return this._hint(`row${i}`, tip, notes?.caution ?? false, html`${dot}${nm}${figure}${cost}`, "chip", true, [name, ...lines].join(". "));
+    });
+    // When the figures drop their unit it stands once after them; before them if the last figure is followed by
+    // a cost (after a cost it would read as the cost's unit).
+    const unitOnce = uniformUnit !== null ? html`<span class="u4">${uniformUnit}</span>` : nothing;
+    const costLast = showCost && results.some((x) => x.rt.spec.cost);
+    return html`${costLast ? unitOnce : nothing}<span class="chips">${chips}</span>${costLast ? nothing : unitOnce}`;
   }
 
   private _renderSingle(cfg: ResolvedConfig, sel: readonly TimeRange[], res: SeriesResult): TemplateResult {
@@ -1162,7 +1469,8 @@ export class PowerMeasureCard extends LitElement {
       r.quality === "partial"
         ? `${formatDuration(represented)} of ${formatDuration(r.durationSeconds)}`
         : formatDuration(r.durationSeconds);
-    const icon = this._info("single", [...this._notesFor(r, costInfo?.lines ?? []), this._disclaimer(r)], !r.reliable, true);
+    const notes = this._notesFor(r, costInfo?.lines ?? []);
+    const icon = notes.length > 0 ? this._info("single", notes, !r.reliable, true) : nothing;
 
     const tiles = isLevel
       ? html`
@@ -1226,20 +1534,25 @@ export class PowerMeasureCard extends LitElement {
     const cells = this._cells(cfg, res, r, showCost);
     if (!cells.ok) return { lines: res.error ? [res.error] : (r?.warnings ?? ["No readings cover this range."]), caution: true };
     const remarkable = cells.isLevel || r!.quality !== "complete" || r!.warnings.length > 0 || cells.costLines.length > 0;
-    return remarkable ? { lines: this._notesFor(r!, cells.costLines), caution: !r!.reliable } : null;
+    const lines = remarkable ? this._notesFor(r!, cells.costLines) : [];
+    return lines.length > 0 ? { lines, caution: !r!.reliable } : null;
   }
 
   private _seriesDot(res: SeriesResult): TemplateResult {
     return html`<span class="dot" style=${styleMap({ background: res.rt.spec.color })}></span>`;
   }
 
-  /** Tooltips on a table's dots and pills only help once something is hidden: from the first fitting step on, or when a name is cut short. */
-  private readonly _tipWhenShrunk = (el: HTMLElement): boolean => {
-    const table = el.closest("table");
-    if (!table) return false;
-    if ((table.dataset.fit ?? "") !== "" && el.closest("td.name") === null) return true; // a range pill: its length or times may be hidden
-    const nm = el.closest(".namebox")?.querySelector<HTMLElement>(".nm");
-    return table.classList.contains("fp") || (!!nm && nm.offsetParent !== null && nm.scrollWidth > nm.clientWidth);
+  /** Is the text beside this dot or pill cut short, or hidden? Only then has its tooltip something to add. */
+  private _nameCut(el: HTMLElement): boolean {
+    const nm = [...(el.closest(".namebox")?.querySelectorAll<HTMLElement>(".nm") ?? [])].find((n) => n.offsetParent !== null);
+    return !nm || nm.scrollWidth > nm.clientWidth;
+  }
+
+  /** A text that may be cut short with "...": hovering it shows the whole text, but only while it is cut. */
+  private readonly _titleWhenCut = (e: Event, full: string): void => {
+    const el = e.currentTarget as HTMLElement;
+    if (el.scrollWidth > el.clientWidth) el.title = full;
+    else el.removeAttribute("title");
   };
 
   /**
@@ -1250,7 +1563,12 @@ export class PowerMeasureCard extends LitElement {
   private _seriesCell(res: SeriesResult, i: number, notes: { lines: string[]; caution: boolean } | null): TemplateResult {
     const name = res.rt.name;
     const content = html`${this._seriesDot(res)}<span class="sr-only">${name}</span>`;
-    return html`<td class="name"><div class="namebox">${this._hint(`row${i}`, [name, ...(notes?.lines ?? [])], notes?.caution ?? false, content, "dotbtn", false, name, this._tipWhenShrunk)}<span class="nm" title=${name}>${name}</span>${notes ? this._info(`row${i}`, notes.lines, notes.caution) : nothing}</div></td>`;
+    // The dot names its series while the name is cut or hidden, and carries the notes while the (i) is hidden too.
+    const tip = (el: HTMLElement): string[] => {
+      if (!this._nameCut(el)) return [];
+      return el.closest("table")?.classList.contains("fp") ? [name, ...(notes?.lines ?? [])] : [name];
+    };
+    return html`<td class="name"><div class="namebox">${this._hint(`row${i}`, tip, notes?.caution ?? false, content, "dotbtn", false, name)}<span class="nm" @pointerenter=${(e: Event) => this._titleWhenCut(e, name)}>${name}</span>${notes ? this._info(`row${i}`, notes.lines, notes.caution) : nothing}</div></td>`;
   }
 
   /** The column heads that depend on which series are shown. */
@@ -1275,15 +1593,18 @@ export class PowerMeasureCard extends LitElement {
 
   /** A column head with a variant for each fitting step: full, short, and tiny (a symbol or a unit; the tooltip has the full text). */
   private _th(full: string, cls = "num", short = full, tiny = short): TemplateResult {
-    return html`<th class=${cls} title=${full}><span class="h-f">${full}</span><span class="h-s">${short}</span><span class="h-t">${tiny}</span></th>`;
+    // Hovering a head spells it out only while it is abbreviated: "Energy" over "Energy" says nothing.
+    const hint = (e: Event): void => {
+      const th = e.currentTarget as HTMLElement;
+      const shown = [...th.children].find((c) => (c as HTMLElement).offsetParent !== null)?.textContent;
+      if (shown !== full) th.title = full;
+      else th.removeAttribute("title");
+    };
+    return html`<th class=${cls} @pointerenter=${hint}><span class="h-f">${full}</span><span class="h-s">${short}</span><span class="h-t">${tiny}</span></th>`;
   }
 
   private _avgHead(full: string, cls = "num"): TemplateResult {
     return this._th(full, cls, full.replace(/^Average/, "Avg"), "Avg");
-  }
-
-  private _general(): TemplateResult {
-    return this._info("general", ["Each series is measured separately and never summed.", DISCLAIMER], false, true);
   }
 
   /** A numbered pill like the tab on the chart, so a column or row can be matched with its band. */
@@ -1301,7 +1622,14 @@ export class PowerMeasureCard extends LitElement {
    */
   private _groupHead(g: ColumnGroup, span: number): TemplateResult {
     const cls = `badge${g.all ? " all" : ""}`;
-    const pill = this._hint(`grp${g.pill}`, g.lines, false, html`${g.pill}`, cls, false, g.lines.join(", "), this._tipWhenShrunk);
+    // The pill's tooltip has only what the head no longer shows: the times once they are short without their dates
+    // or gone, the length once it is dropped. ("All" has nothing to add: the panel's head has the total length.)
+    const tip = (el: HTMLElement): string[] => {
+      const f = el.closest("table")?.classList;
+      if (g.all || !f) return [];
+      return [...(f.contains("fq") || (f.contains("fr") && g.dated) ? [g.text] : []), ...(f.contains("fd") ? [g.dur] : [])];
+    };
+    const pill = this._hint(`grp${g.pill}`, tip, false, html`${g.pill}`, cls, false, g.all ? "All ranges" : `${g.text}, ${g.dur}`);
     return html`<th class="gstart" colspan=${span}>${pill}${g.text ? html`<span class="rt rt-f">${g.text}</span><span class="rt rt-s">${g.short}</span>` : nothing}<span class="dur">${g.dur}</span></th>`;
   }
 
@@ -1322,9 +1650,9 @@ export class PowerMeasureCard extends LitElement {
       ? sel.map((r, j) => {
           const dur = formatDuration((r.endMs - r.startMs) / 1000);
           const full = this._rangeTitle(r);
-          return { pill: String(j + 1), all: false, text: full, short: formatRangeShort(r.startMs, r.endMs, this._tz, this._lang), dur, lines: [full, dur], pick: (res) => res.outcome?.best.parts?.[j] };
+          return { pill: String(j + 1), all: false, text: full, short: formatRangeShort(r.startMs, r.endMs, this._tz, this._lang), dur, dated: !sameDay(r.startMs, r.endMs, this._tz), pick: (res) => res.outcome?.best.parts?.[j] };
         })
-      : [{ pill: "All", all: true, text: "", short: "", dur: duration, lines: [`All ${sel.length} ranges added up`, duration], pick: (res) => res.outcome?.best }];
+      : [{ pill: "All", all: true, text: "", short: "", dur: duration, dated: false, pick: (res) => res.outcome?.best }];
 
     const rows = results.map((res, i) => {
       const name = this._seriesCell(res, i, this._rowNotes(cfg, res, showCost));
@@ -1349,7 +1677,7 @@ export class PowerMeasureCard extends LitElement {
 
     return html`
       <div class="result" role="status" aria-live="polite">
-        ${this._head(sel, this._general(), duration)}
+        ${this._head(sel, nothing, duration)}
         <div class="scroll">
           <table class="multi ranges ${compare ? "compare" : ""}" data-fit="" ?data-uu=${uniformUnit !== null}>
             <thead>${head}</thead>
@@ -1389,8 +1717,11 @@ export class PowerMeasureCard extends LitElement {
       const full = this._rangeTitle(range);
       const dur = formatDuration((range.endMs - range.startMs) / 1000);
       const short = formatRangeShort(range.startMs, range.endMs, this._tz, lang);
-      const pill = this._hint(`rng${j}`, [full, dur], false, html`${j + 1}`, "badge", false, `${full}, ${dur}`, this._tipWhenShrunk);
-      const name = html`<td class="name"><div class="namebox">${pill}<span class="nm nm-f" title=${full}>${full}</span><span class="nm nm-s">${short}</span></div></td>`;
+      // The pill gives the times back only while they are cut, hidden, or short without their dates (the length has its own column).
+      const dated = !sameDay(range.startMs, range.endMs, this._tz);
+      const tip = (el: HTMLElement): string[] => (this._nameCut(el) || (dated && el.closest("table")?.classList.contains("fr")) ? [full] : []);
+      const pill = this._hint(`rng${j}`, tip, false, html`${j + 1}`, "badge", false, `${full}, ${dur}`);
+      const name = html`<td class="name"><div class="namebox">${pill}<span class="nm nm-f" @pointerenter=${(e: Event) => this._titleWhenCut(e, full)}>${full}</span><span class="nm nm-s">${short}</span></div></td>`;
       if (!r || noData(r)) return html`<tr>${name}<td class="num muted gstart" colspan=${columns}>No data</td></tr>`;
       const approx = this._approx(r);
       if (isLevel) {
@@ -1415,7 +1746,7 @@ export class PowerMeasureCard extends LitElement {
 
     return html`
       <div class="result" role="status" aria-live="polite">
-        ${this._head(sel, this._info("single", [...this._notesFor(best), this._disclaimer(best)], !best.reliable, true), duration)}
+        ${this._head(sel, this._notesFor(best).length > 0 ? this._info("single", this._notesFor(best), !best.reliable, true) : nothing, duration)}
         <div class="scroll">
           <table class="multi ranges compare single" data-fit="" data-uu>
             <thead><tr><th class="name"><span class="shide">Range</span></th>${heads}</tr></thead>

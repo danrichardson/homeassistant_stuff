@@ -120,6 +120,18 @@ Set `hours: 96` (above 48 h the lines come from 5-minute statistics, fetched wit
 draw all series with no error. This is the first time the `recorder/statistics_during_period` reply (including
 `min` and `max`) is read from a real HA. Put `hours` back afterwards.
 
+## 8b. Compact mode (2 min; the Essential tile has `compact: true` since 2026-11-22)
+
+On the Essential dashboard (0.8.1 or later):
+
+- [ ] With the pointer away: only the graph and a small title above the plot. No toolbar, no title row.
+- [ ] Pointer over the card: three small buttons at the top right. Tab reaches them too.
+- [ ] Drag a range: the result table opens under the graph, as on the Power Measure page; the cards below move
+      down. Clear: it folds away and they move back.
+- [ ] On a phone: a tap shows the toolbar, a tap elsewhere hides it; the table fits the tile without scrolling.
+- [ ] Optional, the `fixed_height: true` form (seen working on the real tile as 0.8.0): one line where the time
+      labels were, a dot and a kWh figure per series, and nothing below moves.
+
 ## 9. Report back
 
 Fill in, or just tell the next agent:

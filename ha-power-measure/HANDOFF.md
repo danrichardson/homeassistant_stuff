@@ -1,11 +1,11 @@
 # HA Power Measure - handoff (read this first)
 
-Written 2026-11-20, updated 2026-11-21 (0.4 - 0.6) and 2026-11-22 (0.7) by the agents that built it, for the agent that continues it.
+Written 2026-11-20, updated 2026-11-21 (0.4 - 0.6) and 2026-11-22 (0.7, 0.8) by the agents that built it, for the agent that continues it.
 **Start with the "Start here" section of [docs/NEXT.md](docs/NEXT.md) if you only want to know what to do now.**
-Project directory: `homeassistant_stuff/ha-power-measure/`. Current version **0.7.2** (0.7.0 to 0.7.2 deployed to Dan's HA 2026-11-22; before that 0.6.0). Committed on `main` of the
+Project directory: `homeassistant_stuff/ha-power-measure/`. Current version **0.8.2** (compact mode, quieter tooltips; 0.8.0 to 0.8.2 deployed to Dan's HA 2026-11-22, like 0.7.0 to 0.7.2 earlier that day). 0.7.2 is committed on `main` of the
 `homeassistant_stuff` repo on 2026-11-22 at Dan's request (local commits only: **not pushed; the GitHub remote is PUBLIC and
 the docs name his LAN IP and Proxmox hosts, so never push without asking him**; `node_modules/`, `dist/`, `test-results/`
-are git-ignored).
+are git-ignored). **0.8.0 to 0.8.2 are in the working tree, NOT committed** (Dan commits when he asks for it).
 What changed when: [CHANGELOG.md](CHANGELOG.md).
 
 ## 1. What it is, in one minute
@@ -28,18 +28,18 @@ the energy of the dragged span):
 [reference/04-multi-series-context.png](docs/reference/04-multi-series-context.png) (the ancestor of the 4-series
 graph), plus [01](docs/reference/01-full-day-history.png) and [02](docs/reference/02-zoomed-history.png).
 What it looks like now: [05 multi-series](docs/screenshots/05-multi-series-measured.png),
-[07 slide handle and (i)](docs/screenshots/07-handle-and-info.png) (these screenshots are from 0.3 and use
-SYNTHETIC data from the demo, not real sensors).
+[07 slide handle and (i)](docs/screenshots/07-handle-and-info.png), [12 compact, expanded](docs/screenshots/12-compact-expanded.png),
+[09 compact with a fixed height](docs/screenshots/09-compact-measured.png) (regenerated at 0.8.1; SYNTHETIC data from the demo, not real sensors).
 
 ## 2. State of the world (2026-11-22)
 
 | Thing | State |
 | --- | --- |
-| Live version | **0.7.2**, served by Dan's HA via the stable loader (check with `bash scripts/deploy-ha.sh --check`; rollback `--rollback 0.7.1`). Deployed 2026-11-22; Dan has seen 0.7.0 and 0.7.1 on the real HA (his feedback produced 0.7.1 and 0.7.2) |
+| Live version | **0.8.2**, served by Dan's HA via the stable loader (check with `bash scripts/deploy-ha.sh --check`; rollback `--rollback 0.8.1`). Deployed 2026-11-22. Dan has seen 0.7.0, 0.7.1, 0.8.0 and 0.8.1 on the real HA (his feedback produced 0.7.1, 0.7.2, 0.8.1 and 0.8.2); he has not reported on 0.8.2 yet |
 | Resource | one entry: `/local/ha-power-measure/ha-power-measure-loader.js` (module). Confirmed by reading HA's storage on 2026-11-20 |
 | "Power Measure" dashboard (`/power-measure`) | holds the card with 4 series (config below); no `tou`, no `kind` (all four are W) |
-| Essential dashboard (`/dashboard-mobile/home`) | **still has the original apexcharts card.** Putting the new card there is Dan's real goal and the next job (NEXT.md "Start here"; HA-UI-TASKS.md Task C) |
-| Tests | 284 unit (Vitest) + 127 browser (Playwright) pass; 6 screenshot specs are skipped unless `SCREENSHOTS=1` |
+| Essential dashboard (`/dashboard-mobile/home`) | **has the new card since 2026-11-22** (Task C, run by Claude in Chrome; confirmed read-only from HA's storage): `compact: true`, title, 24 h, the four series, nested in the stack card of section 3. The apexcharts card is gone from it (old YAML: MIGRATING-FROM-APEXCHARTS.md). Dan says he will overhaul this dashboard soon |
+| Tests | 286 unit (Vitest) + 147 browser (Playwright) pass; 9 screenshot specs are skipped unless `SCREENSHOTS=1` |
 | Verified on the real HA | the single-sensor card (2.01 kWh matched an independent recorder integration); the 4-series card; and since 2026-11-22 Dan has used 0.7.x on his real data (screenshots: the 4 series, bands, typed times, zoom steps, Add up / Compare, narrow layouts) and reports it works. Still unverified live: see section 9 |
 | Browser Mod popup replacement | documented, untested (Browser Mod 2.4.1 IS installed on Dan's HA) |
 
@@ -101,6 +101,10 @@ and `cost: true` on the Grid Use series. Do not change the Peak Shaver repo for 
   Compare is one table for that reason). (4) Keep it consistent: in Zoom mode left click is the zoom button (a plain click
   zooms back out) and right click is measure; he looked at changing that and said keep it. (5) He said "As always,
   deploy it when you're done": deploy this card after finished work without asking (DEPLOY.md), and say what you deployed.
+  (6) **Nothing is said twice** (D16): "if it's on the screen already, it's clutter". No tooltip, note or icon that
+  repeats what is visible; check every hover before shipping. (7) **Be brief with him.** He called the long reports
+  "so freaking wordy": say what changed and what he must do, in a few lines. (8) Rule 1 covers every row of the card:
+  nothing wraps or scrolls before it has been shortened ("fails the compaction heuristic").
 
 ## 4. How it works
 
@@ -139,8 +143,8 @@ and `cost: true` on the Grid Use series. Do not change the Peak Shaver repo for 
 | `src/chart/selection-model.ts` | pixel<->time, gestures (measure / zoom / pan intents, resize, slide), range merging, pan and wheel zoom math, zoom history (`pushView` / `popView`), `revealRange`, `clampRange` | yes |
 | `src/chart/scales.ts` | axis ticks (zero-anchored or fitted), decimation, nearest point | yes |
 | `src/chart/history-chart.ts` | the SVG chart element: lines on up to two axes, bands, tabs, grips, handles, tier strip, tooltip; emits `ranges-changed`, `zoom-selected`, `view-changed` | DOM |
-| `src/card/config.ts` | YAML parse + validation (`entity` or `series`, `kind`, `tou`) | yes |
-| `src/card/power-measure-card.ts` | the HA card: loading, per-series kind and axis, measuring ranges, toolbar, results by kind, (i), cost, refresh timer | DOM |
+| `src/card/config.ts` | YAML parse + validation (`entity` or `series`, `kind`, `tou`, `compact`, `fixed_height`, `height`) | yes |
+| `src/card/power-measure-card.ts` | the HA card: loading, per-series kind and axis, measuring ranges, toolbar, results by kind, (i), cost, refresh timer; compact mode (`_renderStrip`, `_fitStrip`) | DOM |
 | `src/card/icons.ts`, `styles.ts` | inline SVG icons, theme-variable CSS | - |
 | `src/ui/format.ts` | number/duration/cost formatting; display time zone and DST-safe local<->UTC | yes |
 | `loader/ha-power-measure-loader.js` | the one-line stable resource entry | - |
@@ -197,6 +201,14 @@ and `cost: true` on the Grid Use series. Do not change the Peak Shaver repo for 
   orange only when the estimate is rough.
 - Axes: at most two value axes (one per canonical unit); a rate axis starts at zero, a level / counter axis fits
   its data. A third unit is reported as a problem on that series.
+- Compact mode (`compact: true`, D15): idle it is 184 px (chart 168 px + 16, three sections-grid rows); no title row
+  (a configured title sits small above the plot); the toolbar is hidden (opacity 0, no pointer events, still
+  focusable) until hover, focus-within or a tap (`_engaged`, cleared by a press outside), and stays up while anything
+  is selected, zoomed or open. **A selection opens the normal result panel under the chart (the card grows), since
+  0.8.1.** With `fixed_height: true` the card never grows: the result is `_renderStrip`, one line over the time axis
+  (the chart drops its time labels meanwhile, `timeLabels`), a dot + name + figure per series with the rest in
+  tooltips; `_fitStrip` gives things up in levels 0-5 (`data-fit` on `.strip .line`); no Add up / Compare there.
+  `height` (px) sets the chart height in either mode.
 - Auto refresh (`refresh_minutes`, default 5): slides the window forward, but never while a selection or zoom is on
   screen, never while the tab is hidden; a failed first load is retried on the timer.
 - Stale replies are discarded with generation counters (`createLatestGuard`).
@@ -205,7 +217,7 @@ and `cost: true` on the Grid Use series. Do not change the Peak Shaver repo for 
 
 See [README.md](README.md) for the full YAML reference (`entity:` single form, `series:` form with `kind` and
 `cost`, `hours`, `cost_per_kwh` or `tou`, `currency`, `default_mode`, `refresh_minutes`,
-`display_average_minutes`, `stroke_width`, `debug`).
+`display_average_minutes`, `stroke_width`, `compact`, `fixed_height`, `height`, `debug`).
 `debug: true` shows a JSON drawer: version, loaded rows, and per series the exact UTC selection, chosen source,
 covered/filled/unfilled seconds, `reliable`, and the gaps. Use it with `scripts/xcheck-recorder.sh`.
 
@@ -223,9 +235,9 @@ All of it is in [docs/DEPLOY.md](docs/DEPLOY.md). Short form: bump the version i
 npm ci                 # Node 24 / npm 11 were used; any current LTS should work
 npm run dev            # demo at http://localhost:5199 with synthetic data (scenarios, see README)
 npm run typecheck      # tsc (TypeScript 7), strict + noUncheckedIndexedAccess
-npm test               # 284 unit tests, ~3 s
+npm test               # 286 unit tests, ~3 s
 npm run build          # -> dist/ha-power-measure.js (~125 kB), one ES module, no runtime CDN
-npm run test:e2e       # 127 browser tests (+6 skipped screenshot specs), uses the installed Edge; PW_CHANNEL=chrome
+npm run test:e2e       # 147 browser tests (+9 skipped screenshot specs), uses the installed Edge; PW_CHANNEL=chrome
 node scripts/fit-sweep.mjs   # (with `npm run dev` running) how the result table fits the card at 9 widths; see D14
 SCREENSHOTS=1 npm run test:e2e -- screenshots   # regenerate docs/screenshots (synthetic data)
 ```
@@ -236,6 +248,8 @@ levels / flows), `tests/chart` and `tests/card` (selection model, multi-range, s
 `tests/browser` (real-browser behavior against the demo: `measure.spec.ts` single sensor, `multi.spec.ts` four
 series + edges + refresh, `ranges.spec.ts` several ranges / buttons / pan / wheel, `tou.spec.ts`,
 `kinds.spec.ts` levels / flows / counters / two axes, `ui.spec.ts` clutter / handle / (i) / drawing,
+`compact.spec.ts` compact mode (toolbar by hover / keyboard / tap, the expanding result, and with `fixed_height` the
+constant height and the one-line result and its fit),
 `loader.spec.ts`; `gestures.ts` has the shared mouse helpers). Browser tests compare displayed numbers with an
 independent plain-loop calculation (`dev/synthetic.ts` `expectedKwh`, and loops inside the specs), not with the
 app's own code. Time-of-use specs compute tiers with `Intl` in the demo's zone, independent of `tou.ts`.
@@ -265,6 +279,13 @@ Tooling (this workstation: Windows 11, the Bash tool is Git Bash):
 - (2026-11-22) A dev server left running on port 5199 (`npm run dev`) is reused by Playwright (`reuseExistingServer`) and by
   `fit-sweep.mjs`; kill it by port when done: `netstat -ano | grep :5199`, then `taskkill //PID <pid> //F`. Do not run two
   Playwright invocations at once, and do not edit `src/` while a run is in progress (Vite hot reload makes tests flaky).
+- (2026-11-22) A `<button>` that is a flex item does NOT shrink below its content, whatever `min-width` its children
+  have, and with `min-width: 0` on it the content overflows it instead (and `scrollWidth` of the line does not show
+  that). So nothing in the compact result line is left to flexbox: everything is `flex: none`, the card measures the
+  missing pixels and sets `--nm-cap` (`_fitStrip`).
+- (2026-11-22) A throwaway Playwright script must live inside the project (for example in the git-ignored
+  `test-results/`) to resolve `playwright-core`; look at the result with the Read tool on the PNG. That is how compact
+  mode was checked by eye at five widths before the specs were written.
 - (2026-11-22) The result table keeps EVERY variant of a head, cell and name in the DOM and CSS shows one
   (`.h-f/.h-s/.h-t`, `.n/.n-b/.u`, `.rt-f/.rt-s`, `.nm`), so `textContent`-based assertions see all of them. Playwright:
   use `toHaveText(..., { useInnerText: true })`, read `innerText()`, and prefer `table.ranges[data-fit]` to see what the card
@@ -286,7 +307,7 @@ Home Assistant:
 ## 9. Verified vs not verified on the real HA
 
 Verified (by the author, directly): the bundle is served byte-identical (each deploy compares sha256 on the host and
-over HTTP; last: 0.7.2); the resource, dashboard and card config exist (read from HA storage on 2026-11-20); the AC500
+over HTTP; last: 0.8.2); the resource, dashboard and card config exist (read from HA storage on 2026-11-20); the AC500
 sensors report W; an independent read-only integration of the recorder for `sensor.vuetonia_123_1min` matched the card
 (2.0096-2.0432 kWh vs the card's 2.01; raw = HA 5-minute statistics = 2.0578 for 3:00-3:55; HA hourly mean x 1 h =
 raw hour integral). See [docs/VALIDATION.md](docs/VALIDATION.md).
@@ -301,19 +322,26 @@ NOT verified live: the `recorder/statistics_during_period` WebSocket reply shape
 the wire format; 0.6 also asks for `min` and `max`); the real `state_class` / unit attributes of his other sensors (utility
 meters, temperatures); time-of-use (not configured on his card); levels / flows / counters on real sensors; a non-admin
 user; a phone or the Companion app (touch path: the toolbar mode and the "+" button); Browser Mod; the real WebSocket
-round trip time of the history request (0.7.x shows it with `debug: true`; Dan has not sent the numbers yet).
+round trip time of the history request (0.7.x shows it with `debug: true`; Dan has not sent the numbers yet);
+compact mode: Dan's screenshot of 0.8.0 on the Essential tile (2026-11-22) shows it rendering on real data inside the
+stack card with the one-line result ("7 h 43 min", four dots with kWh), and Claude in Chrome reported the chip and (i)
+tooltips working there; his screenshots of 0.8.1 show the expanding panel working on the real tile. NOT checked:
+touch on the real phone (LIVE-CHECK.md step 8b). **Open: in his 0.8.1 Compare screenshot the table had a horizontal
+scrollbar while names were only cut (the fit thought it fit). Not reproducible in the demo at any width, scale or
+scrollbar setting; 0.8.2 hardens the fit (no 1 px tolerance, layout pixels only, a re-check when the table resizes).
+Ask him whether Compare still scrolls; if it does, get the card width and `data-fit` from him (`debug: true`).**
 
 ## 10. Open items, in order
 
 The detailed briefs (what to build, where, how to know it is done, what to ask Dan) and a "Start here" for a new agent are
 in [docs/NEXT.md](docs/NEXT.md); the step-by-step live check is [docs/LIVE-CHECK.md](docs/LIVE-CHECK.md). The short form:
 
-1. **Ask Dan two things, in one message:** the `loadTimingMs` numbers from `debug: true` (decides whether progressive
-   loading is worth building, NEXT.md 4b), and the time-of-use rates / holidays (NEXT.md 2). He also said he will keep
-   trying 0.7.2 and will send more feedback: ask what he noticed before starting new work.
-2. **Compact mode, then put the card on the Essential dashboard** in place of the apexcharts "Energy Balance - AC & Solar"
-   (Dan's real goal; NEXT.md 3; HA-UI-TASKS.md Task C). Agents cannot edit dashboards: the card's config lives in HA's UI
-   storage, so a person (or Claude in Chrome with a prompt Dan pastes) does that step. Deploy the build first.
+1. **Asked on 2026-11-22, no answer yet when 0.8.0 shipped:** the `loadTimingMs` numbers from `debug: true` (decides
+   whether progressive loading is worth building, NEXT.md 4b), the time-of-use rates / holidays (NEXT.md 2), and what he
+   noticed in 0.7.2. Read his answer first; fix what he found before new work.
+2. **The card is on the Essential dashboard (Task C done, confirmed from storage) and compact mode expands on a
+   selection since 0.8.1**, which is what Dan asked for after seeing 0.8.0 there. 0.8.2 removed the tooltip noise he
+   listed (D16) and keeps the panel's head on one line. Ask whether Compare still shows a scrollbar on the tile. He will overhaul that dashboard soon: `fixed_height: true` and `height:` are there if a tile must stay small.
 3. Time-of-use on the card (Task D) once the rates are confirmed.
 4. Finish the live check (LIVE-CHECK.md steps 4-9): statistics shape, other sensor kinds, non-admin, phone.
 5. Progressive loading, only if the timing numbers justify it (NEXT.md 4b). Then the visual editor, then a repo of its own.
@@ -330,7 +358,7 @@ sensor, two axes. Still open:
   `kind` and `tou`; keep the `tou` schedule as a code field (a schedule painter is not worth it) and a better stub
   config. Then HACS / Marketplace packaging (own repo, `hacs.json`, release assets) and a JSON schema for YAML
   editors.
-- Compact tile mode (toolbar on hover, result as an overlay) so it fits where a plain graph sat.
+- Compact mode extras, only if Dan asks: a legend, filling a taller grid cell, Compare in the `fixed_height` form.
 - Series legend chips (show / hide a series; measure only the visible ones).
 - Copy / share a result; export CSV of the selected ranges.
 - Pan by touch; keyboard nudging of band edges; a keyboard way to add and remove ranges.
@@ -371,7 +399,7 @@ interior holes, flag rough" after live feedback (D9); the acceptance scenario (3
 | [docs/HA-UI-TASKS.md](docs/HA-UI-TASKS.md) | doing UI-only changes through Claude in Chrome; the pending prompt |
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
 | [docs/DATA-SEMANTICS.md](docs/DATA-SEMANTICS.md) | the exact calculation rules (kinds, counters, ranges, time-of-use) |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | why things are the way they are (D1-D13) |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | why things are the way they are (D1-D16) |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | what has been verified, and how |
 | [docs/INSTALL-HA.md](docs/INSTALL-HA.md) | generic install steps for any HA |
 | [docs/MIGRATING-FROM-APEXCHARTS.md](docs/MIGRATING-FROM-APEXCHARTS.md) | the old card's YAML (rollback) and the mapping |

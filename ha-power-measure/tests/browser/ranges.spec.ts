@@ -55,16 +55,17 @@ test.describe("measuring several ranges", () => {
     expect(expectedKwh(samples, sels[0]!.startMs, sels[0]!.endMs)).toBeLessThan(sum(samples, sels));
   });
 
-  test("the (i) lists every range with its own energy", async ({ page }) => {
+  test("the (i) does not repeat the ranges: Compare has each range with its own energy", async ({ page }) => {
     const { samples } = await twoRanges(page);
     const sels = await getSelections(page);
     await page.locator(".result button.info").first().hover();
     const tip = page.locator(".result .tip");
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("Range 1:");
-    await expect(tip).toContainText("Range 2:");
+    await expect(tip).not.toContainText("Range 1");
+    await expect(tip).not.toContainText(/\d:\d\d [AP]M/); // no times: the head and the bands have them
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
     const first = expectedKwh(samples, sels[0]!.startMs, sels[0]!.endMs);
-    await expect(tip).toContainText(first.toFixed(2));
+    await expect(page.locator("table.compare tbody tr").first()).toContainText(first.toFixed(2));
   });
 
   test("Shift + drag also adds", async ({ page }) => {

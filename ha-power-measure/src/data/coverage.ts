@@ -20,6 +20,12 @@ const FIDELITY_RANK: Record<DataSource, number> = {
  */
 export const MAX_FILLED_FRACTION = 0.2;
 
+/**
+ * Bridged time below this share of the range is not worth a word: no note, no "~". A 3 second hole in a
+ * three hour range changes nothing a reader can see.
+ */
+export const NEGLIGIBLE_FILLED_FRACTION = 0.01;
+
 const normZero = (n: number): number => (n === 0 ? 0 : n);
 
 function plural(n: number, word: string): string {
@@ -104,7 +110,7 @@ export function buildQuantityResult(
   const averageValue = normZero(valueMs / representedMs);
   const hasNegative = core.minValue < 0;
 
-  if (core.filledMs > 0) {
+  if (filledFraction >= NEGLIGIBLE_FILLED_FRACTION) {
     const n = core.filledGaps.length;
     warnings.push(
       `Filled ${plural(n, "gap")} (${shortDuration(core.filledMs / 1000)}) by interpolating between the readings on either side.` +
@@ -179,7 +185,7 @@ export function buildCounterResult(
   const reliable = full && filledFraction <= MAX_FILLED_FRACTION;
   const coverageRatio = full ? 1 : Math.min(1, representedMs / durationMs);
   const warnings: string[] = [];
-  if (core.filledMs > 0) {
+  if (filledFraction >= NEGLIGIBLE_FILLED_FRACTION) {
     warnings.push(
       `Filled ${plural(core.filledGaps.length, "gap")} (${shortDuration(core.filledMs / 1000)}) by interpolating between the readings on either side.` +
         (reliable ? "" : ` That is more than ${Math.round(MAX_FILLED_FRACTION * 100)}% of the range, so treat this as a rough estimate.`),

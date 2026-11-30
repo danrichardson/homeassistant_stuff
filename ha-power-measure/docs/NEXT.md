@@ -1,6 +1,6 @@
 # What to do next
 
-Written 2026-11-21 after 0.6.0, rewritten 2026-11-22 after 0.7.2 for the next agent (or Dan). [HANDOFF.md](../HANDOFF.md)
+Written 2026-11-21 after 0.6.0, rewritten 2026-11-22 after 0.7.2, updated the same day after 0.8.0 to 0.8.2 for the next agent (or Dan). [HANDOFF.md](../HANDOFF.md)
 says how the project works; this file says what to do with it, in order, with enough detail to start without re-deriving
 anything. Do the items in order unless Dan says otherwise: each one makes the next one safer.
 
@@ -13,18 +13,24 @@ need a decision.
 
 ## Start here (for the next agent)
 
-**State.** Version 0.7.2 is built, tested (284 unit + 127 browser), committed on `main` of the `homeassistant_stuff` repo
-(local only) and LIVE on Dan's HA through the stable loader. The card is a registered dashboard resource and is on his
-"Power Measure" dashboard (4 series). It is NOT yet on his Essential dashboard, which still shows the old apexcharts card.
-Putting it there ("deploy it to my HA dashboard") is the next job; you can build and deploy the file, but a person has to
-change the dashboard (below).
+**State.** Version 0.8.2 (compact mode D15, nothing said twice D16) is built, tested (286 unit + 147 browser) and LIVE on Dan's HA through the
+stable loader; 0.8.0 to 0.8.2 are in the working tree, NOT committed (0.7.2 is the last commit on `main`, local only;
+commit when Dan asks). The card is on his "Power Measure" dashboard (4 series, full card) AND, since 2026-11-22, on his
+Essential dashboard in place of the apexcharts graph (`compact: true`; Task C done, confirmed from HA's storage). Dan
+saw 0.8.0 there and asked for the compact card to expand like the full one; 0.8.1 does that (the one-line, never-grows
+form is now `fixed_height: true`). He then listed tooltip noise and a wrapping head in 0.8.1; 0.8.2 fixes those (D16:
+read it before adding any text or tooltip). He has not reported on 0.8.2 yet, and plans to overhaul that dashboard soon.
+Be brief with him (HANDOFF section 3, rule 7).
+
+**Waiting on Dan (asked 2026-11-22, still open):** the `loadTimingMs` block, the time-of-use rates and holidays, what he
+noticed in 0.7.2, and whether the Compare table still shows a scrollbar on the Essential tile (HANDOFF section 9).
 
 **Orientation (10 minutes).**
 1. `git log --oneline -5`, then read [HANDOFF.md](../HANDOFF.md) sections 1 to 4 and [DECISIONS.md](DECISIONS.md) D14 (how
    times, bands, zoom steps, Add up / Compare and the table fit work and why). Dan's design principles are in HANDOFF section 3.
 2. `cd ha-power-measure && cd "$(pwd -W)"` (Git Bash on Windows needs the Windows-form path or vitest fails), `npm ci`,
    `npm test`, `npm run test:e2e` (one Playwright run at a time).
-3. `bash scripts/deploy-ha.sh --check`: it should say 0.7.2 is what HA serves. `npm run dev` gives the demo on
+3. `bash scripts/deploy-ha.sh --check`: it should say 0.8.2 is what HA serves. `npm run dev` gives the demo on
    http://localhost:5199 (scenarios in the README); `node scripts/fit-sweep.mjs` shows the table fit at nine widths.
 4. Read the "Gotchas" in HANDOFF section 8 (ASCII-only escapes, big heredocs, Playwright and port 5199).
 
@@ -39,10 +45,11 @@ in Chrome that Dan pastes (Task C: replace the apexcharts card on Essential; Tas
 YAML into its report first, which is the rollback.
 
 **Order of work.**
-1. Message Dan: (a) set `debug: true` on the card, reload, and send the `loadTimingMs` block (request time vs the card's own
-   work; it decides item 4b), (b) the time-of-use rates and holidays (item 2), (c) "what did you notice in 0.7.2?" He is
-   still trying it and gives feedback as screenshots; fix what he finds first.
-2. Build compact mode (item 3), deploy, show him the tile on the test dashboard, then hand him the Task C prompt.
+1. Read what Dan answered (asked 2026-11-22): (a) the `loadTimingMs` block from `debug: true` (request time vs the card's
+   own work; it decides item 4b), (b) the time-of-use rates and holidays (item 2), (c) what he noticed in 0.7.2, (d) what
+   he thinks of 0.8.2 on the Essential tile. He gives feedback as screenshots; fix what he finds first.
+2. Compact mode and the Essential swap: DONE (0.8.2 live, Task C confirmed from storage). Tune what he asks for
+   (`height`, `fixed_height`; the one-line levels are in `_fitStrip`).
 3. Time-of-use (item 2) once he confirms the rates.
 4. Finish the live check (item 1), progressive loading only if his numbers call for it (4b), then the editor and the repo.
 
@@ -83,13 +90,17 @@ Do: [HA-UI-TASKS.md](HA-UI-TASKS.md) Task D (a prepared Claude in Chrome prompt)
 
 Verify: LIVE-CHECK.md step 6.
 
-## 3. Compact mode, then replace the apexcharts card on Essential (Dan's real goal)
+## 3. Replace the apexcharts card on Essential (Dan's real goal): DONE 2026-11-22
 
-State: the Essential dashboard (`/dashboard-mobile/home`) still has the original `custom:apexcharts-card` "Energy
-Balance - AC & Solar", nested inside a stack card in section 3. The new card is taller (toolbar, title, result
-panel after a selection) than the old graph, so swapping it in as is will push the dashboard around.
+State: the Essential dashboard (`/dashboard-mobile/home`) now has `custom:ha-power-measure-card` with `compact: true`
+where the apexcharts "Energy Balance - AC & Solar" graph was, nested inside a stack card in section 3 (confirmed from
+HA's storage). `compact: true` makes it a plain 184 px graph until it is touched; a selection opens the full result
+under it (0.8.1, at Dan's request after 0.8.0's one-line result); `fixed_height: true` brings the one-line, never-grows
+form back. See D15, the README section "Compact mode", `tests/browser/compact.spec.ts` and screenshots 08-12.
+Open: Dan's verdict on 0.8.1; he will overhaul that dashboard soon, so expect layout questions (`height:` and
+`fixed_height:` are YAML, no release needed). Unverified: tooltips opening upward next to a card above (HANDOFF 9).
 
-Build first (small, in `src/card/`):
+The original brief, kept for reference (all of it is built):
 
 - A `compact: true` option in `config.ts` (a `ResolvedConfig` field, default false; add it to the README options
   table and to `tests/card/config.test.ts`).
@@ -103,8 +114,8 @@ Build first (small, in `src/card/`):
 - Tests: a browser spec in `tests/browser/ui.spec.ts` style (the card's height does not change when a selection is
   made; the toolbar is reachable by keyboard; phone width has no horizontal overflow) and a screenshot.
 
-Then swap, using [HA-UI-TASKS.md](HA-UI-TASKS.md) Task C (prompt ready; make it include `compact: true`). Show Dan
-the tile on the test dashboard first. The old YAML is in [MIGRATING-FROM-APEXCHARTS.md](MIGRATING-FROM-APEXCHARTS.md)
+Then swap, using [HA-UI-TASKS.md](HA-UI-TASKS.md) Task C (prompt ready, includes `compact: true`). Dan can look at
+the tile on the test dashboard first (add `compact: true` to the "Power Measure" card). The old YAML is in [MIGRATING-FROM-APEXCHARTS.md](MIGRATING-FROM-APEXCHARTS.md)
 and the prompt makes Claude in Chrome copy it into its report before replacing anything: that is the rollback.
 
 Done when: the Essential tile shows the new card, Dan has measured something on it, and the old YAML is kept.
@@ -191,8 +202,8 @@ name his hosts: scrub or leave them out of a public copy.
 ## 7. Housekeeping worth doing once
 
 - The HAOS data partition was 90% full (3 GB free) on 2026-11-19. Tell Dan if it is still true.
-- `docs/screenshots/` are from 0.3 (synthetic): regenerate with `SCREENSHOTS=1 npm run test:e2e -- screenshots`
-  after the compact mode, so the README matches what ships. Add one with a TOU strip and one with two ranges.
+- `docs/screenshots/` were regenerated at 0.8.0 (synthetic; `SCREENSHOTS=1 npm run test:e2e -- screenshots`), with
+  five of compact mode (08-12). Still worth adding: one with a TOU strip and one with two ranges.
 - Open question to Dan, not a task: is the `ha-power-measure` name still right now that it is not power-only?
   Renaming the custom element would break his dashboards and the loader's resource, so only rename in a new repo.
 

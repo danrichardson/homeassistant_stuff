@@ -95,8 +95,8 @@ test.describe("four series (like the apexcharts Energy Balance card)", () => {
 
     await expect(page.locator("table.multi tbody tr")).toHaveCount(4);
     await expect(page.getByText(/total/i)).toHaveCount(0);
-    await page.locator(".result button.info").first().hover();
-    await expect(page.locator(".result .tip")).toContainText("never summed");
+    // clean recorder history: nothing to add, so there is no (i) anywhere in the panel
+    await expect(page.locator(".result button.info")).toHaveCount(0);
     // cost only on the series that opted in
     const costCells = await page.locator("table.multi tbody tr").evaluateAll((rows) =>
       rows.map((r) => (r.querySelectorAll("td")[3] as HTMLElement | undefined)?.innerText ?? ""),

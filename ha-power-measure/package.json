@@ -1,6 +1,6 @@
 {
   "name": "ha-power-measure",
-  "version": "0.7.2",
+  "version": "0.8.2",
   "private": true,
   "description": "Home Assistant custom card: drag-select time ranges on a history graph of any numeric sensor and get kWh and cost, volume, average/min/max, or the increase of a running total.",
   "type": "module",

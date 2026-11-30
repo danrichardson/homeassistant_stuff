@@ -78,7 +78,13 @@ immediately and report the exact error text. REPORT: the old YAML, and what you 
 
 Check afterwards with LIVE-CHECK.md step 6 (the tier kWh must add up to the total, and the cost to the tier costs).
 
-## Task C - replace the apexcharts "Energy Balance" card on Essential (NOT DONE; do it after compact mode, NEXT.md section 3)
+## Task C - replace the apexcharts "Energy Balance" card on Essential (DONE 2026-11-22)
+
+Done by Claude in Chrome from the prompt below; confirmed afterwards by reading `.storage/lovelace.dashboard_mobile`
+from the host: `views[0] / sections[2] / cards[0] / cards[0]` is now `custom:ha-power-measure-card` with
+`compact: true` and the four series, and no apexcharts card is left on that dashboard. The old YAML for a rollback is
+in MIGRATING-FROM-APEXCHARTS.md. The prompt's check of "one line under the plot" and "184 px before and after"
+describes 0.8.0; since 0.8.1 that is the `fixed_height: true` form, and a plain compact card expands instead.
 
 State on 2026-11-20 (read from the host): the Essential dashboard (`/dashboard-mobile/home`, "UI controlled")
 still has the original `custom:apexcharts-card` titled "Energy Balance - AC & Solar" at
@@ -96,10 +102,12 @@ outer YAML into the report, and change only the inner card.
 On the Essential dashboard (http://192.168.29.83:8123/dashboard-mobile/home), find the graph titled "Energy
 Balance - AC & Solar" (a custom:apexcharts-card, inside a stack card in the third section). Click the pencil (edit
 dashboard) and open the editor of the card that CONTAINS it, in code-editor (YAML) view. FIRST copy the complete
-current YAML of that outer card, verbatim, into your final report. Then replace ONLY the inner apexcharts card with:
+current YAML of that outer card, verbatim, into your final report. Also write down the height in pixels of the old
+graph card as it is drawn now. Then replace ONLY the inner apexcharts card with:
 
   type: custom:ha-power-measure-card
   title: Energy Balance - AC & Solar
+  compact: true
   hours: 24
   refresh_minutes: 1
   display_average_minutes: 5
@@ -118,12 +126,19 @@ current YAML of that outer card, verbatim, into your final report. Then replace 
       name: Grid Use
       color: '#7dd3fc'
 
-Save, click Done, reload. Confirm four coloured lines and no error. Change nothing else on the dashboard. If anything
-looks broken, put the old YAML back immediately and report. REPORT: the old outer YAML, and what you see now.
+Save, click Done, hard-reload (Ctrl+Shift+R). Confirm: four coloured lines and no error text; with the pointer away
+from the card there is no toolbar and no title row, only the graph with a small "Energy Balance - AC & Solar" above
+the plot; moving the pointer over the card shows three small buttons at its top right. Then drag across about one
+hour of the graph with the left button and report, as exact text, the one line that appears under the plot. Report
+the new card's height in pixels before and after that drag (they must be equal, 184). Click the x at the right end of
+that line to clear it. Change nothing else on the dashboard. If anything looks broken, or the card shows "Custom
+element doesn't exist" or a configuration error, put the old YAML back immediately and report the exact text.
+REPORT: the old outer YAML, the old card's height, the new card's height before and after the drag, the text of the
+result line, and anything that looks wrong.
 ```
 
-Open question for Dan before running it: the new card is taller and has controls the old graph did not (toolbar,
-result panel after a selection). Build compact mode first (NEXT.md section 3) and add `compact: true` to the YAML
-above; he may want to look at it on the real tile first. Until compact mode exists, the YAML above works but is
-taller than the apexcharts card.
+Before running it, Dan can look at compact mode on the test dashboard: add `compact: true` to the card on "Power
+Measure" (Task B, a one-line edit) and reload. The card is 184 px high in compact mode; if the old tile was taller or
+shorter, `height: <pixels>` sets the chart height (the card is 16 px more). Rollback is the old outer YAML in the
+report (also in MIGRATING-FROM-APEXCHARTS.md), or removing `compact: true` to get the full card.
 The AC500 sensors were confirmed to report W (so they are accepted).

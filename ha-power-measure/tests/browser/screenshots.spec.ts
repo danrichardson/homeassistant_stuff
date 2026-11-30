@@ -79,6 +79,55 @@ test("multi series: measured, then tooltip", async ({ page }) => {
   await shot(page, "06-multi-series-tooltip");
 });
 
+test("compact: the result opens under the graph", async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 600 });
+  await page.goto("/?scenario=multi&compact=1&avg=5&stroke=1.5");
+  await expect(page.locator("ha-power-measure-chart .overlay")).toBeVisible();
+  await page.locator("ha-power-measure-chart .overlay").hover(); // bring the toolbar up so Measure can be clicked
+  await measure(page, -20, 75);
+  await expect(page.locator("table.multi")).toBeVisible();
+  await shot(page, "12-compact-expanded");
+});
+
+test("compact with a fixed height: a plain graph, then measured on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 500 });
+  await page.goto("/?scenario=multi&compact=1&fixed=1&avg=5&stroke=1.5");
+  await expect(page.locator("ha-power-measure-chart .overlay")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await shot(page, "08-compact-idle");
+  const { eventStartMs } = await page.evaluate(() => ({ eventStartMs: (window as any).__mock.eventStartMs as number }));
+  const view = await page.evaluate(() => (window as any).__card._view as { startMs: number; endMs: number });
+  const box = (await page.locator("ha-power-measure-chart .overlay").boundingBox())!;
+  const x = (t: number): number => box.x + ((t - view.startMs) / (view.endMs - view.startMs)) * box.width;
+  await page.mouse.move(x(eventStartMs - 20 * MIN), box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x(eventStartMs + 75 * MIN), box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".strip button.chip")).toHaveCount(4);
+  await page.mouse.move(0, 0);
+  await shot(page, "09-compact-measured");
+  await page.locator(".strip button.chip").nth(3).hover();
+  await expect(page.locator(".result .tip")).toBeVisible();
+  await shot(page, "10-compact-tooltip");
+});
+
+test("compact with a fixed height on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 500 });
+  await page.goto("/?scenario=multi&compact=1&fixed=1&avg=5&stroke=1.5");
+  await expect(page.locator("ha-power-measure-chart .overlay")).toBeVisible();
+  const { eventStartMs } = await page.evaluate(() => ({ eventStartMs: (window as any).__mock.eventStartMs as number }));
+  const view = await page.evaluate(() => (window as any).__card._view as { startMs: number; endMs: number });
+  const box = (await page.locator("ha-power-measure-chart .overlay").boundingBox())!;
+  const x = (t: number): number => box.x + ((t - view.startMs) / (view.endMs - view.startMs)) * box.width;
+  await page.mouse.move(x(eventStartMs - 60 * MIN), box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x(eventStartMs + 120 * MIN), box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".strip button.chip")).toHaveCount(4);
+  await page.mouse.move(0, 0);
+  await shot(page, "11-compact-phone");
+});
+
 test("zoomed, measured, handle and (i) tooltip", async ({ page }) => {
   await page.setViewportSize({ width: 760, height: 700 });
   await page.goto("/?scenario=gap&rate=0.15");

@@ -106,4 +106,6 @@ series:
 New on top of the old card: measuring by dragging (the default; right-drag zooms), per-series kWh (or volume,
 average, increase) for any dragged interval and for several intervals at once, time-of-use cost,
 draggable selection edges, and a time-entry fallback. On a dashboard tile that is more controls than
-the old graph had; that is the trade for being able to measure.
+the old graph had, so add **`compact: true`** there (0.8): the card is then a plain graph (184 px; `height:`
+changes it) until it is touched, and a selection opens the result under it. Add `fixed_height: true` as well for a
+tile that must never grow: the result is then one line under the plot. See "Compact mode" in the README.

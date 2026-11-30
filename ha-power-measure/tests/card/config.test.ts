@@ -12,6 +12,9 @@ describe("single-entity form (unchanged behaviour)", () => {
     expect(c.refreshMinutes).toBe(5);
     expect(c.displayAverageMinutes).toBe(1);
     expect(c.strokeWidth).toBe(2);
+    expect(c.compact).toBe(false);
+    expect(c.fixedHeight).toBe(false);
+    expect(c.height).toBeNull();
     expect(c.debug).toBe(false);
   });
 
@@ -79,6 +82,24 @@ describe("options", () => {
     expect(() => parseConfig({ ...base, display_average_minutes: 61 })).toThrow(/display_average_minutes/);
     expect(parseConfig({ ...base, stroke_width: 1 }).strokeWidth).toBe(1);
     expect(() => parseConfig({ ...base, stroke_width: 20 })).toThrow(/stroke_width/);
+  });
+
+  it("compact is off unless asked for, and the chart height is optional", () => {
+    expect(parseConfig({ ...base, compact: true }).compact).toBe(true);
+    expect(parseConfig({ ...base, compact: false }).compact).toBe(false);
+    expect(() => parseConfig({ ...base, compact: "yes" })).toThrow(/compact/);
+    expect(() => parseConfig({ ...base, compact: 1 })).toThrow(/compact/);
+    // a fixed height (the one-line result) is a choice within compact mode; a compact card expands by default
+    expect(parseConfig({ ...base, compact: true }).fixedHeight).toBe(false);
+    expect(parseConfig({ ...base, compact: true, fixed_height: true }).fixedHeight).toBe(true);
+    expect(parseConfig({ ...base, fixed_height: true }).fixedHeight).toBe(false); // means nothing on the full card
+    expect(() => parseConfig({ ...base, compact: true, fixed_height: "yes" })).toThrow(/fixed_height/);
+    expect(parseConfig({ ...base, height: 200 }).height).toBe(200);
+    expect(parseConfig({ ...base, height: 199.6 }).height).toBe(200);
+    expect(parseConfig({ ...base, compact: true }).height).toBeNull(); // the card supplies the compact height
+    expect(() => parseConfig({ ...base, height: 50 })).toThrow(/height/);
+    expect(() => parseConfig({ ...base, height: 2000 })).toThrow(/height/);
+    expect(() => parseConfig({ ...base, height: "200" })).toThrow(/height/);
   });
 
   it("a bad tariff does not break the card; it is carried as an error to display", () => {

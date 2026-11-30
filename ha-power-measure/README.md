@@ -20,11 +20,12 @@ Dan's Home Assistant: [docs/DEPLOY.md](docs/DEPLOY.md). What changed when: [CHAN
 
 | What | State |
 | --- | --- |
-| Math engine, data layer, chart, card | Built. 267 unit tests and 93 browser tests pass. |
+| Math engine, data layer, chart, card | Built. 286 unit tests and 147 browser tests pass. |
 | Local demo against a simulated HA | Works (`npm run dev`). |
 | Single-sensor card on the real HA | Running. A 3 AM measurement matched an independent integration of the recorder database to within the edges of the drag. See [docs/VALIDATION.md](docs/VALIDATION.md). |
 | Multi-series card (0.2) | Reported working on the real HA dashboard. |
 | Everything since 0.3: gap interpolation, (i) notes, measure default, right-drag zoom, several ranges, time-of-use cost, levels / flows / counters, two axes | Tested in the demo against independent calculations. **Not yet checked on the real HA beyond loading.** |
+| Compact mode (0.8) | Tested in the demo. Running on Dan's Essential dashboard tile since 2026-11-22 (the fixed-height form of 0.8.0 was seen there; the expanding default of 0.8.1 not yet). |
 | Browser Mod popup replacement | Documented only, **not tested**. See [docs/BROWSER-MOD.md](docs/BROWSER-MOD.md). |
 
 ## Install and add the card
@@ -72,6 +73,9 @@ series:                          # 1 to 8 entries
 | `refresh_minutes` | `5` | Slides the window forward on a timer, but never under a selection or a zoom, and never while the tab is hidden. `0` = off |
 | `display_average_minutes` | `1` | Smooths only what is DRAWN (the numbers never change) |
 | `stroke_width` | `2` | Line width |
+| `compact` | `false` | A plain graph until it is touched; a selection opens the result under it (see "Compact mode") |
+| `fixed_height` | `false` | With `compact`: never grow. The result is one line over the time axis instead of the panel |
+| `height` | `270` (`210` on a narrow card), `168` when compact | Chart height in pixels, 120-600 |
 | `debug` | `false` | Shows a drawer with the version, the exact UTC selection, the source, and the gaps. Use it to cross-check |
 | series `kind` | `auto` | `auto`, `rate`, `level` or `counter` |
 | series `cost` | `false` (`true` for the single `entity` form) | Show a cost for this series (energy only) |
@@ -106,9 +110,43 @@ that is left, short range times, smaller type, the unit moved into the head, and
 with the full text on hover or tap, and scrolls only when nothing else is enough.
 Hovering the chart shows one shared tooltip.
 
-Anything worth knowing about a result lives in a small **(i)** next to it: where the numbers came from, each
-range's own value, the per-tier cost, extremes, and any holes that were filled. It turns orange when the
-estimate is rough.
+A small **(i)** appears next to a result only when there is something the screen does not already show: the
+per-tier cost, the peak or the extremes, a source other than plain recorder history, holes that were filled. It
+turns orange when the estimate is rough. No tooltip repeats what is beside it: a head, a name, a pill or a dot
+has one only while it is abbreviated, cut or hidden.
+
+## Compact mode
+
+`compact: true` is for a dashboard tile that used to hold a plain graph. Nothing is lost, it is only put away:
+
+![Compact, with a selection](docs/screenshots/12-compact-expanded.png)
+
+- **It looks like a plain graph until you touch it.** No title row (a configured `title` is drawn small in the strip
+  above the plot, beside the unit, at no cost in height). The toolbar appears when the pointer is over the card,
+  when anything in it has keyboard focus, or after a tap (and goes away again with a tap elsewhere); it stays up
+  while something is selected or zoomed.
+- **Idle, it is 184 px high**: the chart height plus 16 px, exactly three rows of the sections grid. Loading, "no
+  history" and error messages take the chart's place or lie over it. Set `height` to make the chart taller or
+  shorter.
+- **A selection opens the full result under the chart**, the same panel as the full card (the table, Add up /
+  Compare, the (i) notes), and Clear folds it away again. The card grows while something is selected, so the cards
+  below it move down and back.
+- "Enter times" opens as a small panel over the chart. `debug: true` adds its drawer below.
+
+### `fixed_height: true`: a tile that must not grow
+
+![Compact with a fixed height](docs/screenshots/09-compact-measured.png)
+
+With `compact: true` and `fixed_height: true` the card is 184 px in every state, and `getGridOptions` asks the
+sections grid for exactly those rows.
+
+- **The result is one line where the time labels are** (they give way while something is selected). One series:
+  energy, length, average, cost. Several: a dot, the name and the main figure of each; hover, focus or tap a figure
+  for its name, average, cost and notes. The (i) has the exact times. When the line is short of room it gives up
+  the cheapest thing first: the times, then names are cut to the room that is left, then names become dots, then
+  fewer digits with the unit once, then the length, then the cost; only after all that does it scroll sideways.
+- Several ranges are added up per series (the tooltips list each range). There is no Add up / Compare table in this
+  form.
 
 ## Kinds of sensor
 
@@ -160,7 +198,7 @@ readings. Fixed monthly charges are not included: this prices the energy in the 
   gone, for rates and levels), never from chart pixels. It is an estimate from sampled readings, not a meter.
 - Missing data is **never counted as zero**. A hole in the middle of the range (a sensor blip, a missing
   statistics bin) is bridged by interpolating between the readings on either side, and the (i) says how much
-  was filled. If more than 20% of the range had to be filled, the (i) turns orange: treat it as a rough
+  was filled (under 1% of the range it is bridged without a word). If more than 20% of the range had to be filled, the (i) turns orange: treat it as a rough
   estimate. A hole at the very start or end cannot be bridged, so that time stays unknown and the result
   covers only the known part.
 - Cost is an **energy-only estimate**: kWh x a flat rate, or kWh x each tier's rate. It never applies to
@@ -191,7 +229,7 @@ temperature on two axes; add `&only=temp` for a lone temperature), `flow` (water
 meters, one resetting at midnight, next to a power sensor), `threeunits`, `gap` (15 min sensor outage),
 `statsonly` (raw history gone), `nodata`, `kw` (a kW sensor), `badunit` (a non-numeric entity). Other params:
 `theme=light`, `rate=0.15`, `tou=1` (a demo schedule), `mode=zoom`, `hours=48`, `debug=1`, `latency=500`,
-`refresh=1`, `avg=5`, `stroke=1.5`.
+`refresh=1`, `avg=5`, `stroke=1.5`, `compact=1`, `fixed=1` (with compact: `fixed_height`), `height=200`.
 
 Layout: `src/math` (pure integration, counters, units, time-of-use: no DOM), `src/data` (HA wire formats,
 coverage policy, measure orchestration), `src/chart` (SVG chart + selection model), `src/card` (the HA card),

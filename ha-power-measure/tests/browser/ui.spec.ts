@@ -89,6 +89,70 @@ test.describe("no clutter", () => {
   });
 });
 
+test.describe("nothing is said twice", () => {
+  const twoRangesCompare = async (page: Page, width: number): Promise<void> => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "scenario=multi");
+    const { eventStartMs } = await getMock(page);
+    await dragBetween(page, eventStartMs, eventStartMs + 55 * MIN);
+    await page.keyboard.down("Control");
+    await dragBetween(page, eventStartMs - 300 * MIN, eventStartMs - 200 * MIN);
+    await page.keyboard.up("Control");
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect(page.locator("table.compare")).toBeVisible();
+  };
+
+  test("with everything on screen, no head, pill, dot or name has a tooltip", async ({ page }) => {
+    await twoRangesCompare(page, 1400);
+    const tip = page.locator(".result .tip");
+    await page.locator("table.compare thead button.badge").first().hover(); // its times and length are beside it
+    await expect(tip).toHaveCount(0);
+    await page.locator("table.compare tbody button.dotbtn").first().hover(); // its name is beside it
+    await expect(tip).toHaveCount(0);
+    const head = page.locator("table.compare thead tr.subs th").first();
+    await head.hover();
+    expect(await head.getAttribute("title")).toBeNull(); // "Energy" over "Energy" says nothing
+    const name = page.locator("table.compare tbody .nm").first();
+    await name.hover();
+    expect(await name.getAttribute("title")).toBeNull();
+    await expect(page.locator(".result button.info")).toHaveCount(0); // clean data: no (i) at all
+  });
+
+  test("a pill gives back only what its head dropped", async ({ page }) => {
+    await twoRangesCompare(page, 390);
+    const flags = ((await page.locator("table.compare").getAttribute("data-fit")) ?? "").split(" ");
+    await page.locator("table.compare thead button.badge").first().hover();
+    const tip = page.locator(".result .tip");
+    if (flags.includes("fq")) await expect(tip).toContainText(/\d+:\d\d [AP]M/); // pills only: the times
+    else if (flags.includes("fd")) {
+      await expect(tip).toContainText(/\d+ (h|min)/); // the length was dropped
+      await expect(tip).not.toContainText(/\d+:\d\d [AP]M/); // the times are still in the head
+    }
+  });
+
+  test("the panel's head stays on one line: the times go short, then Clear becomes an x", async ({ page }) => {
+    const lineHeight = async (): Promise<number> => (await page.locator(".result .row1").boundingBox())!.height;
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await open(page, "scenario=multi");
+    const { eventStartMs } = await getMock(page);
+    await dragBetween(page, eventStartMs - 14 * 60 * MIN, eventStartMs); // crosses midnight: the full times carry dates
+    await expect(page.locator(".result .row1 .r-f")).toBeVisible();
+    const oneLine = await lineHeight();
+    await expect(page.getByRole("button", { name: "Clear" })).toHaveText("Clear", { useInnerText: true });
+
+    for (const width of [600, 480, 400, 340]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(lineHeight, { message: `one line at ${width} px` }).toBeLessThanOrEqual(oneLine + 1);
+    }
+    // by now the times are short (their dates are a hover away) and nothing ran onto a second line
+    await expect(page.locator(".result .row1 .r-s")).toBeVisible();
+    await expect(page.locator(".result .row1 .r-s")).toHaveAttribute("title", /,/);
+    await expect(page.locator(".result .row1")).not.toHaveClass(/h3/);
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect(page.locator(".result")).toHaveCount(0);
+  });
+});
+
 test.describe("slide handle", () => {
   test("a wide band has a handle; dragging it moves the whole band and keeps its length", async ({ page }) => {
     const { all, first } = await zoomedAndMeasured(page);
@@ -169,12 +233,13 @@ test.describe("(i) tooltips", () => {
 
   test("on a phone the tooltip stays inside the panel and the screen", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await open(page, "scenario=multi");
+    await open(page, "scenario=multi&tou=1"); // a priced series has an (i): how its cost was worked out
     const { eventStartMs } = await getMock(page);
     await measureButton(page).click();
     await dragBetween(page, eventStartMs, eventStartMs + 55 * MIN);
     await expect(page.locator("table.multi")).toBeVisible();
-    await page.locator(".result button.info").first().click();
+    // on a card this narrow the names are dots, and a dot carries its row's notes
+    await page.locator(".result button.dotbtn").nth(1).click();
     const tip = (await page.locator(".result .tip").boundingBox())!;
     const panel = (await page.locator(".result").boundingBox())!;
     expect(tip.x).toBeGreaterThanOrEqual(panel.x);

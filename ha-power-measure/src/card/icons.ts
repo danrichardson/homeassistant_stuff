@@ -21,5 +21,8 @@ export const iconClock = icon(20, svg`<circle cx="12" cy="12" r="8.5"></circle><
 /** Small "i" in a circle: more information. */
 export const iconInfo = icon(16, svg`<circle cx="12" cy="12" r="9"></circle><path d="M12 11v6"></path><path d="M12 7.6v.1" stroke-width="2.6"></path>`);
 
+/** A cross: clear the selection. */
+export const iconClose = icon(16, svg`<path d="M6 6l12 12M18 6L6 18"></path>`);
+
 /** Plus: add another range. */
 export const iconPlus = icon(18, svg`<path d="M12 5v14M5 12h14"></path>`);

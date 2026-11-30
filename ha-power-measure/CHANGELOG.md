@@ -3,6 +3,65 @@
 Versions are immutable on the server (`ha-power-measure-X.Y.Z.js`); the loader serves the newest. Roll back
 with `bash scripts/deploy-ha.sh --rollback X.Y.Z`. Dates are when the version was deployed to Dan's HA.
 
+## 0.8.2 - 2026-11-22 - nothing is said twice; the head stays on one line
+
+Dan: "don't present anything where it doesn't add valuable information. If it's on the screen already, it's clutter."
+His examples: "Source: Recorder history" (who cares), a pill's tooltip repeating the times beside it, "Energy" over a
+head that already says Energy, the same time ranges in every (i). And the panel's head wrapped its buttons onto a second
+line instead of shortening first.
+
+- **The (i) only has what the screen lacks.** No source line for plain recorder history (statistics still say so), no
+  list of the ranges with their times, no boilerplate. A result with nothing to add has no (i) at all: the (i) in the
+  head of the several-series table is gone, and clean rows have none.
+- **A hole under 1% of the range is bridged without a word**: no note, no "~". ("Filled 1 gap (3 s)" over three hours
+  was noise, and it put an (i) on every row.)
+- **Tooltips appear only while something is abbreviated, cut or hidden.** A column head spells itself out only when
+  it shows "Avg" or a unit; a name only when it is cut; a dot only when its name is cut or gone; a range pill gives
+  back only what its head dropped (the dates, the length). "Add up" and "Compare" have no tooltip. The toolbar
+  tooltips are a line each.
+- **The panel's head stays on one line.** Short of room, the times go short ("3:12 PM-5:38 AM", the dates on hover),
+  then Clear becomes an x; it wraps only if even that does not fit.
+- A tooltip near the right edge now opens leftward from its icon instead of landing far to its left.
+- The table fit no longer tolerates a pixel of overflow, re-checks itself when the table changes size without the card
+  resizing (a font arriving late), and measures only in layout pixels (a zoomed dashboard). Dan's Compare screenshot
+  showed a scrollbar beside cut names; it could not be reproduced in the demo, so this is hardening, not a known fix.
+- The fixed-height line follows the same rule: a figure's tooltip has the name only when the name is a dot or cut, the
+  exact figure only when digits were dropped; the (i) has the times only once the line dropped them.
+
+## 0.8.1 - 2026-11-22 - compact expands on a selection
+
+Dan, looking at 0.8.0 on the Essential tile next to the full card: "It doesn't expand like the power measure page
+does. Is there a way to correct for this? I will be overhauling the dashboard soon, so things can change."
+
+- **A compact card now opens the full result panel under the chart when something is selected**, exactly as the full
+  card does (the table, Add up / Compare, the (i) notes), and folds back to 184 px on Clear. Idle it is unchanged: no
+  title row, hidden toolbar, a plain graph. No dashboard edit is needed: a card with `compact: true` gets this on
+  reload.
+- **`fixed_height: true`** (with `compact: true`) keeps what 0.8.0 did: the one-line result over the time axis and a
+  card that is 184 px in every state. Only that form asks the sections grid for fixed rows now.
+
+## 0.8.0 - 2026-11-22 - compact mode: a plain graph until you touch it
+
+For the Essential dashboard tile, where the card replaces a plain apexcharts graph and must not push the page around.
+Nothing changes for a card without `compact: true`.
+
+- **`compact: true`.** No title row (a configured title is drawn small above the plot, beside the unit, at no cost
+  in height). The toolbar is hidden until the pointer is over the card, something in it has keyboard focus, or the
+  card is tapped; it stays up while something is selected or zoomed. Hidden, it takes no clicks, so a drag can start
+  under it.
+- **A fixed height.** 184 px (a 168 px chart and 8 px of padding), exactly three rows of the sections grid, in every
+  state: loading, no history, selected, zoomed, times open. `getGridOptions` asks for those rows.
+- **The result is one line where the time labels were**, so selecting never moves anything. One series: energy,
+  length, average, cost. Several: a dot, the name and the main figure of each, and each is a button whose tooltip has
+  the name, the average, the cost and the notes. The (i) has the exact times, a + adds a range and an x clears.
+- **The line gives things up cheapest first and scrolls last**, like the table: the times; then names cut to exactly
+  the room that is left (down to about six letters); then names as dots; then fewer digits with the unit once; then
+  the length; then the cost. Four series fit a 360 px phone without scrolling.
+- "Enter times" opens as a small panel over the chart instead of a row under it.
+- **`height`** (120-600 px) sets the chart height in either mode.
+- Not in compact mode: the Add up / Compare table (ranges are added up; the tooltips list each range).
+- Screenshots regenerated (they were from 0.3), with four of compact mode.
+
 ## 0.7.2 - 2026-11-22 - the table gives up as little as it must to fit
 
 Dan: 0.7.1 went too far on a small card (dots when there was room for letters, room beside the range pills left

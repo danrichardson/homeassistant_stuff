@@ -33,6 +33,9 @@ export interface PowerMeasureCardConfig {
   refresh_minutes?: number; // default 5, 0 = off
   display_average_minutes?: number; // display-only smoothing, default 1 (raw)
   stroke_width?: number; // default 2
+  compact?: boolean; // a plain graph until touched: no title row, toolbar on hover / focus / tap
+  fixed_height?: boolean; // compact only: never grow; the result is one line over the time axis instead of the panel
+  height?: number; // chart height in px; default 270 (210 on a narrow card), 168 when compact
   debug?: boolean;
 }
 
@@ -55,6 +58,9 @@ export interface ResolvedConfig {
   refreshMinutes: number;
   displayAverageMinutes: number;
   strokeWidth: number;
+  compact: boolean;
+  fixedHeight: boolean; // compact only: the result is one line, so the card keeps its height
+  height: number | null; // null: the chart's own default for its width (or the compact height)
   debug: boolean;
 }
 
@@ -62,6 +68,8 @@ export const DEFAULT_HOURS = 24;
 export const MAX_HOURS = 168;
 export const MAX_SERIES = 8;
 export const DEFAULT_REFRESH_MINUTES = 5;
+export const MIN_HEIGHT = 120;
+export const MAX_HEIGHT = 600;
 
 export const DEFAULT_COLORS: readonly string[] = [
   "var(--primary-color, #03a9f4)",
@@ -149,6 +157,9 @@ export function parseConfig(raw: unknown): ResolvedConfig {
     throw new Error('"currency" must be a currency code such as USD');
   }
 
+  if (c.compact !== undefined && typeof c.compact !== "boolean") throw new Error('"compact" must be true or false');
+  if (c.fixed_height !== undefined && typeof c.fixed_height !== "boolean") throw new Error('"fixed_height" must be true or false');
+
   let tou: TouSchedule | null = null;
   if (c.tou !== undefined) {
     if (c.cost_per_kwh !== undefined) throw new Error('Use either "cost_per_kwh" (one flat rate) or "tou", not both');
@@ -166,6 +177,9 @@ export function parseConfig(raw: unknown): ResolvedConfig {
     refreshMinutes: numberIn(c.refresh_minutes, "refresh_minutes", 0, 1440, DEFAULT_REFRESH_MINUTES),
     displayAverageMinutes: Math.round(numberIn(c.display_average_minutes, "display_average_minutes", 1, 60, 1)),
     strokeWidth: numberIn(c.stroke_width, "stroke_width", 0.5, 6, 2),
+    compact: c.compact === true,
+    fixedHeight: c.compact === true && c.fixed_height === true,
+    height: c.height === undefined ? null : Math.round(numberIn(c.height, "height", MIN_HEIGHT, MAX_HEIGHT, MIN_HEIGHT)),
     debug: c.debug === true,
   };
 }

@@ -134,9 +134,11 @@ test.describe("Measure mode", () => {
     expect(truth).toBeLessThan(2.3);
     expect(Math.abs(shown - truth)).toBeLessThan(0.011); // display rounds to 0.01
     await expect(page.getByText(/55 min|54 min|56 min/).first()).toBeVisible();
+    // the (i) adds only what the tiles do not show: no source line for plain recorder history, no boilerplate
     const tip = await infoText(page);
-    expect(tip).toContain("Source: Recorder history.");
-    expect(tip).toContain("not a utility meter reading");
+    expect(tip).toContain("Peak");
+    expect(tip).not.toContain("Source:");
+    expect(tip).not.toContain("utility meter");
     await expect(page.locator(".result button.info")).not.toHaveClass(/caution/); // clean result: neutral (i)
     await expect(page.locator(".result .warnings, .result .quality")).toHaveCount(0); // no orange text
   });
@@ -411,7 +413,7 @@ test.describe("layout and themes", () => {
     await open(page, "debug=1");
     const grid = await page.evaluate(() => (window as any).__card.getGridOptions());
     expect(grid).toEqual({ columns: "full", rows: "auto", min_columns: 6 });
-    await expect(page.locator("pre.debug")).toContainText('"version": "0.7.2"');
+    await expect(page.locator("pre.debug")).toContainText('"version": "0.8.2"');
   });
 
   test("phone width: nothing overflows horizontally", async ({ page }) => {

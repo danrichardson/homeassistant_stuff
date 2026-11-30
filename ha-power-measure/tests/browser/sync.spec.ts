@@ -425,6 +425,7 @@ test.describe("the result table is readable", () => {
     const { eventStartMs } = await getMock(page);
     await dragWith(page, eventStartMs, eventStartMs + 55 * MIN);
     const nm = page.locator("table.multi .nm", { hasText: "Power Draw from" });
+    await nm.hover();
     await expect(nm).toHaveAttribute("title", /basement/);
     expect(await nm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true); // cut short
   });
@@ -478,9 +479,10 @@ test.describe("Add up and Compare are one table", () => {
     expect(m.scroll).toBeLessThanOrEqual(m.client + 1);
     await expect(page.locator("table.compare thead button.badge")).toHaveCount(2);
     await expect(page.locator("table.compare tbody button.dotbtn")).toHaveCount(4);
-    // hover a numbered pill: the tooltip carries the range's times and length
+    // hover a numbered pill: the tooltip carries what the head dropped (the times when only the pill is left)
+    const dropped = ((await page.locator("table.compare").getAttribute("data-fit")) ?? "").split(" ");
     await page.locator("table.compare thead button.badge").first().hover();
-    await expect(page.locator(".result .tip")).toContainText(/\d+:\d\d [AP]M/);
+    await expect(page.locator(".result .tip")).toContainText(dropped.includes("fq") ? /\d+:\d\d [AP]M/ : /\d+ (h|min)/);
   });
 
   test("the card shows everything again when it grows, and gives things up when it shrinks", async ({ page }) => {
@@ -562,6 +564,7 @@ test.describe("fitting the table to the card: as much as fits, never less than i
     expect(flags).toContain("fn");
     const nm = page.locator("table.multi tbody tr", { hasText: "Power Draw" }).locator(".nm");
     expect(await nm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await nm.hover();
     await expect(nm).toHaveAttribute("title", "Power Draw (Grid to AC500)");
     expect(await scrollOver(page)).toBeLessThanOrEqual(1);
   });
@@ -575,7 +578,8 @@ test.describe("fitting the table to the card: as much as fits, never less than i
     const cell = page.locator("table.multi tbody tr", { hasText: "Grid Use" }).locator("td.num").first();
     expect(num(await cell.innerText())).toBeGreaterThan(0);
     expect((await cell.innerText()).includes("kWh")).toBe(false);
-    // the hover on the head says what it is
+    // the hover on the head says what it is, now that it shows a unit instead
+    await page.locator("table.multi thead tr.subs th").first().hover();
     await expect(page.locator("table.multi thead tr.subs th").first()).toHaveAttribute("title", "Energy");
   });
 

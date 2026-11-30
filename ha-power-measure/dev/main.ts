@@ -1,6 +1,6 @@
 // Local demo host. Loads the real card against a simulated Home Assistant with
 // SYNTHETIC data. Query params: scenario, theme, hours, rate, tou=1, mode, debug, latency,
-// refresh (minutes), avg (display average minutes), stroke.
+// refresh (minutes), avg (display average minutes), stroke, compact=1, fixed=1 (fixed_height), height (px).
 
 import "../src/index";
 import { createMockHass, ENERGY_ID, FLOW_ID, MULTI_EXTRA, TEMP_ID, TODAY_ID, type Scenario } from "./mock-hass";
@@ -53,6 +53,9 @@ if (params.get("tou") === "1") {
 if (params.has("refresh")) config.refresh_minutes = Number(params.get("refresh"));
 if (params.has("avg")) config.display_average_minutes = Number(params.get("avg"));
 if (params.has("stroke")) config.stroke_width = Number(params.get("stroke"));
+if (params.get("compact") === "1") config.compact = true;
+if (params.get("fixed") === "1") config.fixed_height = true;
+if (params.has("height")) config.height = Number(params.get("height"));
 if (scenario === "multi") {
   // Same shape as an apexcharts "Energy Balance" card: four series on one axis.
   delete config.entity;

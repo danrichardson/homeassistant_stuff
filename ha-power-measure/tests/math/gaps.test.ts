@@ -49,6 +49,21 @@ describe("fillGaps (pure)", () => {
   });
 });
 
+describe("a hole too small to matter", () => {
+  it("is bridged without a word: 3 seconds in three hours is not worth a note", () => {
+    const states: ValueState[] = [
+      { timeMs: T0, value: 1000 },
+      { timeMs: T0 + 100 * MIN, value: null },
+      { timeMs: T0 + 100 * MIN + 3000, value: 1000 },
+    ];
+    const r = raw(states, T0, T0 + 180 * MIN);
+    expect(r.filledSeconds).toBe(3); // still counted, and still in the debug drawer
+    expect(r.reliable).toBe(true);
+    expect(r.quality).toBe("complete");
+    expect(r.warnings).toEqual([]);
+  });
+});
+
 describe("raw history with a sensor blip", () => {
   it("a short 'unavailable' in the middle is bridged: full coverage, reliable, note says so", () => {
     const states: ValueState[] = [

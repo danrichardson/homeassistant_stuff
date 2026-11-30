@@ -88,6 +88,8 @@ export class PowerMeasureChart extends LitElement {
     timeZone: { attribute: false },
     locale: { attribute: false },
     strokeWidth: { type: Number },
+    fixedHeight: { attribute: false },
+    timeLabels: { attribute: false },
     _width: { state: true },
     _gesture: { state: true },
     _hover: { state: true },
@@ -107,6 +109,10 @@ export class PowerMeasureChart extends LitElement {
   declare timeZone: string | undefined;
   declare locale: string | undefined;
   declare strokeWidth: number;
+  /** The chart's height in px; null: 270, or 210 on a narrow card. */
+  declare fixedHeight: number | null;
+  /** Draw the labels of the time axis (the card hides them while its one-line result sits there). */
+  declare timeLabels: boolean;
   declare _width: number;
   declare _gesture: Gesture;
   declare _hover: { x: number } | null;
@@ -130,6 +136,8 @@ export class PowerMeasureChart extends LitElement {
     this.timeZone = undefined;
     this.locale = undefined;
     this.strokeWidth = 2;
+    this.fixedHeight = null;
+    this.timeLabels = true;
     this._width = 600;
     this._gesture = IDLE;
     this._hover = null;
@@ -174,7 +182,7 @@ export class PowerMeasureChart extends LitElement {
   }
 
   private get _height(): number {
-    return this._width < 480 ? 210 : 270;
+    return this.fixedHeight ?? (this._width < 480 ? 210 : 270);
   }
 
   private get _geom(): PlotGeometry {
@@ -640,7 +648,7 @@ export class PowerMeasureChart extends LitElement {
         ${xTicks.map(
           (t) => svg`
             <line class="grid v" x1=${xOf(t)} x2=${xOf(t)} y1=${plotTop} y2=${plotBottom}></line>
-            <text class="tick" x=${xOf(t)} y=${plotBottom + 18} text-anchor="middle">${this._fmtTimeTick(t, view)}</text>`,
+            ${this.timeLabels ? svg`<text class="tick time" x=${xOf(t)} y=${plotBottom + 18} text-anchor="middle">${this._fmtTimeTick(t, view)}</text>` : nothing}`,
         )}
 
         <g clip-path="url(#plot-clip)">

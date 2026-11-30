@@ -204,3 +204,71 @@ the head would have fit), and trying every combination cheapest-first (up to 120
 "fitting a result table". Not done: symbols other than the unit for a head, dropping the cost column, or a different
 step order per sensor kind. When a table scrolls it keeps the series dots (or names) fixed on the left.
 
+## D15. Compact mode: put things away instead of taking them out (2026-11-22, v0.8)
+
+The Essential tile held a plain graph, and the full card is taller and grows when something is selected. Dan's
+rule: no new clutter, a plain graph until you touch it. So `compact: true` removes nothing; it hides the toolbar
+until hover, focus or tap, and it makes the height a constant.
+
+- **Height is fixed, not "usually the same".** 168 px of chart plus 8 px padding is 184 px, three rows of the
+  sections grid (56 px rows, 8 px gaps), and `getGridOptions` returns `rows: 3` so a section reserves exactly that.
+  Every state keeps it: the loading and error messages are given the chart's height, "no history" and the
+  per-series problems lie over the chart, the times panel floats. Only `debug: true` grows the card (then
+  `rows: "auto"`). The Essential card is nested in a stack card, where the grid options are not used and the
+  intrinsic height is what counts: that is why the height had to be intrinsic, not left to the grid.
+- **The result is one line over the time axis.** The other places were worse: above the plot it fights the toolbar
+  for width on a phone; inside the plot it covers the lines near zero, which is where power sits; below the chart it
+  either reflows the page or reserves an empty row forever. The time labels are the cheapest thing to lose while a
+  range is selected (the grid lines stay, the line shows the range's times when it has room, the (i) always has
+  them). The chart leaves the labels out (`timeLabels`) instead of the line covering them, so a translucent theme
+  shows nothing through.
+- **Several series are a dot, a name and one figure each**; the rest (average, cost, source, each range) is in the
+  figure's tooltip. The Add up / Compare table is not offered in compact: it cannot fit a line, and a floating table
+  over a 168 px chart hides what was measured. Ranges are added up.
+- **The fit follows D14's rule** (give up the cheapest first, scroll last), as levels 0-5 in `_fitStrip`. Nothing in
+  the line shrinks by itself: the card measures how many pixels are missing and cuts the names to exactly the room
+  left (longest first, to one common width), going to dots only when a name would keep less than about six letters.
+  The first try let flexbox shrink the names; a button does not shrink below its content, so the figures overlapped
+  the (i), and with that fixed it went to dots with 250 px spare: the 0.7.1 mistake again. Order after the names:
+  fewer digits and the unit once, then the length (the band shows it), then the cost (only the tooltip has it then).
+- **Touch.** There is no hover, so a touch inside the card raises `_engaged`, which keeps the toolbar up until a
+  press lands outside the card (one capturing `pointerdown` listener on the document). The toolbar also stays up
+  while a selection, a zoom, the times panel or an armed "+" exists: on a phone the zoom-out button is the only way
+  back.
+- **A title, but not a title row.** The old tile had a title and this card has no legend, so a configured `title` is
+  drawn small in the 26 px strip above the plot, beside the unit. Without `title` nothing is drawn (the full card's
+  fallback to the entity name and its live value is not used).
+- `height` became an option for both modes, because "a little taller" should be a YAML edit, not a release.
+
+Not done: filling a taller grid cell when someone gives the card more rows than it asks for (the chart height is a
+number, not "what is left"; set `height`); the Compare table; a legend.
+
+Revised the same day (v0.8.1), after Dan saw 0.8.0 on the Essential tile beside the full card: "It doesn't expand like
+the power measure page does ... I will be overhauling the dashboard soon, so things can change." The brief (written
+by an earlier agent, not by Dan) said the result must never reflow the page; Dan would rather have the whole result
+and let the page move. So the two were split. `compact: true` is now only "a plain graph until touched": a selection
+opens the same result panel as the full card under the chart, and the card grows. The one-line result and the
+constant height moved behind `fixed_height: true` (compact only), with everything above about the line still true
+for that form. The default follows what Dan asked for, so his tile changed on reload with no dashboard edit.
+Rejected: an expand button on the one-line result (one more control, and he wants the table every time); making
+`compact` take values such as `fixed` (a mixed-type option is awkward for a visual editor). Lesson: "never reflows"
+was a guess about what he wanted; ask, or ship the fuller result first (his rule: give things up only when you have
+to).
+
+## D16. Nothing is said twice (2026-11-22, v0.8.2)
+
+Dan's rule, in his words: do not present anything that adds no valuable information; if it is on the screen already,
+it is clutter. It applies to tooltips as much as to the panel, and an icon that opens boilerplate is clutter too.
+
+- A tooltip's lines are decided when it opens, from what is on screen then (`TipLines` may be a function of the
+  element; an empty list opens nothing). So a pill, a dot, a name or a head has a tooltip only while its text is
+  abbreviated, cut or hidden, and the tooltip holds only the missing part.
+- `_notesFor` has no source line for raw recorder history, no ranges, no disclaimer. An (i) with no lines is not
+  rendered. The several-series head lost its (i) ("each series is measured separately" was the same sentence forever).
+- A bridged hole under `NEGLIGIBLE_FILLED_FRACTION` (1% of the range) gets no note and no "~". It is still counted
+  (`filledSeconds`, the debug drawer). The 20% rule for "rough" is unchanged.
+- The panel's head follows D14 too: one line; short times (h1), an x for Clear (h2), wrap last (h3) in `_fitHead`.
+
+Before adding any text, tooltip or icon: is it already visible? Then leave it out. Lesson from the same review: the
+fit rule (D14) covers every row of the card, not only the table; anything that wraps or scrolls before it has
+shortened breaks it.
