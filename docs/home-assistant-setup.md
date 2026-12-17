@@ -1,5 +1,10 @@
 # Home Assistant setup and access
 
+For house presence, Hearth's presence controls or related UniFi policies, start with
+`house-presence-private/HANDOFF.md` at the workspace root. This separate private
+checkout is intentionally absent from public clones. Keep its contents and recovery
+bundle out of the parent repository.
+
 ## Find the live instance
 
 | What | Where |

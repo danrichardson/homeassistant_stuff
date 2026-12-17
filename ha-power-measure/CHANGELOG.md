@@ -3,6 +3,30 @@
 Versions are immutable on the server (`ha-power-measure-X.Y.Z.js`); the loader serves the newest. Roll back
 with `bash scripts/deploy-ha.sh --rollback X.Y.Z`. Dates are when the version was deployed to Dan's HA.
 
+## Unreleased (library only; Hearth builds it in)
+
+Hearth's polish round 3 (Dan's 2A): a series may carry `dash` (drawn 5 4 dashed: a setpoint) and `width` (its own
+stroke width). Both optional; the card itself sets neither, so its own drawing is unchanged.
+
+## 0.9.1 - 2026-12-01 - never fewer than four time marks; "Now" at the end
+
+Dan's 5A on Hearth's polish sheet: with HA's sidebar open a 24 h chart had two marks (12:00 AM, 12:00 PM).
+- `timeTicks(view, offset, target, minTicks = 4)`: a finer step while fewer than four marks fit (24 h: every 6 hours,
+  every 3 when wide). A mark on the hour says only the hour ("6 AM").
+- A view ending within 5 minutes of now ends in "Now" at its right edge; a mark within 44 px of it gives way. `now`
+  (default null: the browser's clock) is the clock it goes by (Hearth passes its own).
+
+## 0.9.0 - 2026-11-30 - a library for Hearth; a held finger reads the chart
+
+Dan, on Hearth's Energy graphs: "Can you bring some of the features from power-measure graph to this graph? ... feel
+free to propose extensions to power-measure so we can use it directly." Nothing changes on this card.
+- `src/lib.ts`: the chart and its types, built into Hearth from this folder (one copy of the code).
+- The chart no longer registers itself: the card registers `ha-power-measure-chart`; Hearth registers its own tag.
+- `holdMs` (default null, off): a finger held still shows the read-out under it, then a slide measures; a touch that
+  moves first is left to the page. `chart-tap`: a press that measured and edited nothing (Hearth opens HA's history).
+- A pointer that cannot be captured (a test's synthetic one) no longer throws.
+Known, from before: ui.spec "the panel's head stays on one line" fails at its narrow width (also on 0.8.2's code).
+
 ## 0.8.2 - 2026-11-22 - nothing is said twice; the head stays on one line
 
 Dan: "don't present anything where it doesn't add valuable information. If it's on the screen already, it's clutter."

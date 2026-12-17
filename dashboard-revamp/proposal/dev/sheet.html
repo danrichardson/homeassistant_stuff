@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth mock contact sheet (dev only)</title>
+<link rel="stylesheet" href="../hearth.css">
+<style>
+  body { margin: 0; padding: 20px; background: #5b6470; font: 13px system-ui, sans-serif; color: #fff; }
+  .rowx { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin-bottom: 20px; }
+  .f { flex: none; }
+  .f > div { outline: 1px solid rgba(255, 255, 255, .3); }
+  .f p { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script src="../hearth.js"></script>
+<script>
+  // ?set=phone|tablet|laptop|laptop2&theme=dark|light&scn=sunday|peak|needs
+  var q = new URLSearchParams(location.search), set = q.get("set") || "phone", theme = q.get("theme") || "dark", scn = q.get("scn") || "sunday";
+  var SETS = {
+    phone: [["rest", 390, 844, "phone", null, false], ["energy open", 390, 844, "phone", "energy", false], ["climate open", 390, 844, "phone", "climate", false],
+      ["music open", 390, 844, "phone", "music", false], ["house open", 390, 844, "phone", "house", false], ["energy all", 390, 844, "phone", "energy", true],
+      ["music all", 390, 844, "phone", "music", true]],
+    tablet: [["rest", 1280, 800, "tablet", null, false], ["music", 1280, 800, "tablet", "music", false], ["energy", 1280, 800, "tablet", "energy", false],
+      ["ipad climate", 1112, 834, "tablet", "climate", false], ["ipad house", 1112, 834, "tablet", "house", false]],
+    laptop: [["1648x1002", 1648, 1002, "laptop", null, false], ["1184x900", 1184, 900, "laptop", null, false]],
+    laptop2: [["1024x720", 1024, 720, "laptop", null, false], ["760x900", 760, 900, "laptop", null, false], ["1648 focus music", 1648, 1002, "laptop", "music", false],
+      ["1184 focus climate", 1184, 900, "laptop", "climate", false]]
+  };
+  var out = document.getElementById("out"), row = document.createElement("div"); row.className = "rowx"; out.appendChild(row);
+  SETS[set].forEach(function (c) {
+    var f = document.createElement("div"); f.className = "f";
+    f.innerHTML = "<p>" + c[0] + " (" + c[1] + "x" + c[2] + ")</p><div style='width:" + c[1] + "px;height:" + c[2] + "px'></div>";
+    row.appendChild(f);
+    Hearth.mount(f.lastChild, { scale: c[3], theme: theme, scn: scn, focus: c[4], all: c[5] });
+  });
+</script>
+</body>
+</html>

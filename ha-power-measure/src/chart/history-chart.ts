@@ -7,7 +7,7 @@
 import { css, html, LitElement, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 import type { TimeRange } from "../data/types";
 import { splitByTier, tierAt, type TierSpan, type TouSchedule } from "../math/tou";
-import { formatClock, formatDateTime, zoneOffsetMs } from "../ui/format";
+import { formatClock, formatDateTime, formatHour, zoneOffsetMs } from "../ui/format";
 import { decimate, nearestPointIndex, timeTicks, valueAxis, type ChartSeries, type ValueAxis } from "./scales";
 import {
   applyDragToRanges,
@@ -23,6 +23,7 @@ import {
   hitBandEdge,
   hitRect,
   IDLE,
+  MIN_DRAG_PX,
   liveBand,
   moveDrag,
   moveHandleRect,
@@ -89,7 +90,10 @@ export class PowerMeasureChart extends LitElement {
     locale: { attribute: false },
     strokeWidth: { type: Number },
     fixedHeight: { attribute: false },
+    compact: { type: Boolean },
+    holdMs: { attribute: false },
     timeLabels: { attribute: false },
+    now: { attribute: false },
     _width: { state: true },
     _gesture: { state: true },
     _hover: { state: true },
@@ -111,8 +115,21 @@ export class PowerMeasureChart extends LitElement {
   declare strokeWidth: number;
   /** The chart's height in px; null: 270, or 210 on a narrow card. */
   declare fixedHeight: number | null;
+  /** For Hearth's phone (2026-12-02): a short chart: 8 px over the plot and 22 under it (26 and 28 otherwise), the
+   *  unit left of the times, and a value label only where it clears its neighbours (the top one always). */
+  declare compact: boolean;
+  /**
+   * 0.9.0 (for Hearth): a finger (not a mouse) that holds still this long shows the read-out under it, and sliding
+   * from there measures; a touch that moves first is left to the page (it scrolls), and one that lifts first is a
+   * tap. null (the default): a finger measures as it drags, as before.
+   */
+  declare holdMs: number | null;
+  /** A finger pressed in hold mode: where, and whether its hold has come (then it measures). */
+  private _held: { id: number; x: number; y: number; timer: number; live: boolean } | null = null;
   /** Draw the labels of the time axis (the card hides them while its one-line result sits there). */
   declare timeLabels: boolean;
+  /** The clock the axis calls "Now" by (null: the browser's). A view ending within 5 minutes of it ends in "Now". */
+  declare now: number | null;
   declare _width: number;
   declare _gesture: Gesture;
   declare _hover: { x: number } | null;
@@ -137,7 +154,10 @@ export class PowerMeasureChart extends LitElement {
     this.locale = undefined;
     this.strokeWidth = 2;
     this.fixedHeight = null;
+    this.compact = false;
+    this.holdMs = null;
     this.timeLabels = true;
+    this.now = null;
     this._width = 600;
     this._gesture = IDLE;
     this._hover = null;
@@ -179,6 +199,24 @@ export class PowerMeasureChart extends LitElement {
       this._hoverMove = false;
       this._hoverTab = -1;
     }
+  }
+
+  /** For Hearth (round 5): the time under the read-out, as it moves (null when it goes), so a card can show other
+   *  readings at that time. The card ignores it. */
+  protected override updated(changed: PropertyValues): void {
+    super.updated(changed);
+    if (!changed.has("_hover")) return;
+    const view = this._shownView ?? this.view;
+    const t = this._hover && view ? pixelToTimeMs(this._hover.x, this._geom, view) : null;
+    this.dispatchEvent(new CustomEvent("hover-time", { detail: { timeMs: t }, bubbles: true, composed: true }));
+  }
+
+  private get _mTop(): number {
+    return this.compact ? 8 : MARGIN.top;
+  }
+
+  private get _mBottom(): number {
+    return this.compact ? 22 : MARGIN.bottom;
   }
 
   private get _height(): number {
@@ -224,7 +262,7 @@ export class PowerMeasureChart extends LitElement {
   private _handles(): (Rect | null)[] {
     const view = this._shownView;
     if (!this._editable || !view) return [];
-    return this.selections.map((sel) => moveHandleRect(sel, this._geom, view, MARGIN.top));
+    return this.selections.map((sel) => moveHandleRect(sel, this._geom, view, this._mTop));
   }
 
   /** The numbered tab of a band; the "x" is drawn at its right end. */
@@ -232,7 +270,7 @@ export class PowerMeasureChart extends LitElement {
     const clipped = clipToView(range, view);
     if (!clipped) return null;
     const x0 = timeToPixel(clipped.startMs, this._geom, view);
-    const box: Rect = { x: Math.max(this._geom.left + 2, x0 + 3), y: MARGIN.top + TAB.top, w: TAB.w, h: TAB.h };
+    const box: Rect = { x: Math.max(this._geom.left + 2, x0 + 3), y: this._mTop + TAB.top, w: TAB.w, h: TAB.h };
     return { box, close: { x: box.x + TAB.w - 17, y: box.y, w: 17, h: TAB.h } };
   }
 
@@ -274,7 +312,11 @@ export class PowerMeasureChart extends LitElement {
     const g = this._geom;
     if (x < g.left || x > g.left + g.width) return; // plot area only
     e.preventDefault();
-    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    try {
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    } catch {
+      /* a pointer the browser did not make (a test's) cannot be captured */
+    }
     this._hover = null;
     if (intent === "pan") {
       this._gesture = beginPan(e.pointerId, x);
@@ -303,13 +345,45 @@ export class PowerMeasureChart extends LitElement {
       }
     }
     const add = intent === "measure" && (e.ctrlKey || e.metaKey || e.shiftKey || this.addArmed);
+    if (this.holdMs !== null && intent === "measure" && e.pointerType !== "mouse") {
+      // hold mode: nothing measures until the finger has held still (its read-out shows then, under it)
+      window.clearTimeout(this._held?.timer);
+      const held = { id: e.pointerId, x, y, timer: 0, live: false };
+      held.timer = window.setTimeout(() => {
+        if (this._held !== held) return;
+        held.live = true;
+        this._gesture = beginDrag(held.id, held.x, "measure", add);
+        this._hover = { x: held.x };
+      }, this.holdMs);
+      this._held = held;
+      return;
+    }
     this._gesture = beginDrag(e.pointerId, x, intent, add);
+  }
+
+  /** A press that measured nothing and edited nothing: `chart-tap`, with the time under it (the card does nothing with
+   *  it; Hearth opens HA's history). */
+  private _emitTap(x: number): void {
+    const view = this._shownView ?? this.view;
+    if (!view) return;
+    this.dispatchEvent(new CustomEvent("chart-tap", { detail: { timeMs: pixelToTimeMs(x, this._geom, view) }, bubbles: true, composed: true }));
   }
 
   private _onPointerMove(e: PointerEvent): void {
     const x = this._localX(e);
+    const held = this._held;
+    if (held && held.id === e.pointerId && !held.live) {
+      // moved before its hold: not ours (the page scrolls, or it was a swipe)
+      if (Math.hypot(x - held.x, this._localY(e) - held.y) > 8) {
+        window.clearTimeout(held.timer);
+        this._held = null;
+      }
+      return;
+    }
     if (this._gesture.kind !== "idle") {
       this._gesture = moveDrag(this._gesture, e.pointerId, x); // overlay only, no network
+      // a held finger's read-out follows it until it slides into a band
+      if (held?.live && held.id === e.pointerId) this._hover = Math.abs(x - held.x) < MIN_DRAG_PX ? { x } : null;
       return;
     }
     if (e.pointerType === "mouse") {
@@ -328,9 +402,19 @@ export class PowerMeasureChart extends LitElement {
     if (!view) return;
     const el = e.currentTarget as Element;
     if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    const held = this._held;
+    if (held && held.id === e.pointerId) {
+      window.clearTimeout(held.timer);
+      this._held = null;
+      this._hover = null;
+      if (!held.live) return this._emitTap(held.x);
+    }
     const shown = this._shownView ?? view;
+    // a new measure press that never became a band is a tap (a click on a band's edge or grip is not)
+    const fresh = this._gesture.kind === "dragging" && this._gesture.intent === "measure" && this._gesture.pointerId === e.pointerId;
     const result = endDrag(this._gesture, e.pointerId, this._localX(e), this._geom, shown);
     this._gesture = result.gesture;
+    if (fresh && result.kind === "none" && !held) this._emitTap(this._localX(e));
     if (result.kind === "zoom" && result.selection) {
       this.dispatchEvent(
         new CustomEvent<ZoomSelectedDetail>("zoom-selected", {
@@ -350,6 +434,11 @@ export class PowerMeasureChart extends LitElement {
   }
 
   private _onPointerCancel(e: PointerEvent): void {
+    if (this._held?.id === e.pointerId) {
+      window.clearTimeout(this._held.timer);
+      this._held = null;
+      this._hover = null;
+    }
     this._gesture = cancelDrag(this._gesture, e.pointerId);
   }
 
@@ -394,8 +483,8 @@ export class PowerMeasureChart extends LitElement {
     const g = this._geom;
     const x0 = timeToPixel(clipped.startMs, g, view);
     const x1 = timeToPixel(clipped.endMs, g, view);
-    const top = MARGIN.top;
-    const h = this._height - MARGIN.top - MARGIN.bottom;
+    const top = this._mTop;
+    const h = this._height - this._mTop - this._mBottom;
     const midY = top + h / 2;
     // Grips only where the real edge is visible (a clipped edge is not the selection's edge).
     const grip = (x: number, real: boolean): TemplateResult | typeof nothing =>
@@ -451,6 +540,8 @@ export class PowerMeasureChart extends LitElement {
   private _fmtTimeTick(t: number, view: TimeRange): string {
     const span = view.endMs - view.startMs;
     if (span > 36 * 3_600_000) return formatDateTime(t, this.timeZone, this.locale);
+    // 0.9.1: a mark on the hour says only the hour ("6 AM")
+    if ((t + zoneOffsetMs(t, this.timeZone)) % 3_600_000 === 0) return formatHour(t, this.timeZone, this.locale);
     return formatClock(t, this.timeZone, this.locale);
   }
 
@@ -467,8 +558,8 @@ export class PowerMeasureChart extends LitElement {
     const hit = this._sceneCache;
     if (hit && hit.key.every((k, i) => k === key[i])) return hit.scene;
 
-    const plotBottom = this._height - MARGIN.bottom;
-    const plotH = plotBottom - MARGIN.top;
+    const plotBottom = this._height - this._mBottom;
+    const plotH = plotBottom - this._mTop;
     const span = view.endMs - view.startMs;
     // Value axes fit everything near the view.
     const pad = span * 0.02;
@@ -540,12 +631,14 @@ export class PowerMeasureChart extends LitElement {
       return html`<svg viewBox="0 0 ${W} ${H}" width="100%" height=${H} role="img" aria-label="No data"></svg>`;
     }
 
-    const plotTop = MARGIN.top;
-    const plotBottom = H - MARGIN.bottom;
+    const plotTop = this._mTop;
+    const plotBottom = H - this._mBottom;
     const plotH = plotBottom - plotTop;
     const span = view.endMs - view.startMs;
 
     const { leftAxis, rightAxis, paths, xTicks, yOfAxis } = this._scene(view);
+    // 0.9.1 (Hearth's 5A): a view that ends now says so at its right end; a mark too near it gives way
+    const live = Math.abs(view.endMs - (this.now ?? Date.now())) <= 5 * 60_000;
     const xOf = (t: number): number => timeToPixel(t, g, view);
 
     // A thin strip under the plot colored by rate tier (only with a time-of-use schedule).
@@ -561,7 +654,7 @@ export class PowerMeasureChart extends LitElement {
 
     // Shared hover read-out (mouse only, never during a drag).
     let hover: TemplateResult | typeof nothing = nothing;
-    if (this._hover && this._gesture.kind === "idle" && this.series.length > 0) {
+    if (this._hover && (this._gesture.kind === "idle" || this._held?.live) && this.series.length > 0) {
       const t = pixelToTimeMs(this._hover.x, g, view);
       const tol = Math.max(span / 40, 20 * 60_000);
       const rows: TipRow[] = [];
@@ -606,8 +699,14 @@ export class PowerMeasureChart extends LitElement {
       }
     }
 
+    // compact: a value label is said only 13 px clear of the last one said, from the top down (the top one always)
+    const saidAt: number[] = [];
+    const topY = Math.min(...leftAxis.axis.ticks.map((v) => yOfAxis(0, v)));
+    if (this.compact) for (const y of leftAxis.axis.ticks.map((v) => yOfAxis(0, v)).sort((a, b) => a - b)) if (!saidAt.length || y - saidAt[saidAt.length - 1]! >= 13) saidAt.push(y);
+    const said = (y: number): boolean => !this.compact || y === topY || saidAt.includes(y);
+
     const dragging = this._gesture.kind !== "idle";
-    const units = [leftAxis.unit, rightAxis?.unit].filter((u): u is string => !!u).join(" and ");
+    const units =[leftAxis.unit, rightAxis?.unit].filter((u): u is string => !!u).join(" and ");
     const ariaLabel =
       `History chart${units ? `, ${units}` : ""}. ` +
       (this.mode === "measure"
@@ -627,11 +726,11 @@ export class PowerMeasureChart extends LitElement {
           <clipPath id="plot-clip"><rect x=${g.left} y=${plotTop} width=${g.width} height=${plotH}></rect></clipPath>
         </defs>
 
-        <text class="unit" x=${g.left - 8} y="12" text-anchor="end">${leftAxis.unit}</text>
+        <text class="unit" x=${g.left - 8} y=${this.compact ? plotBottom + 18 : 12} text-anchor="end">${leftAxis.unit}</text>
         ${leftAxis.axis.ticks.map(
           (v) => svg`
             <line class="grid" x1=${g.left} x2=${g.left + g.width} y1=${yOfAxis(0, v)} y2=${yOfAxis(0, v)}></line>
-            <text class="tick" x=${g.left - 8} y=${yOfAxis(0, v) + 4} text-anchor="end">${this._fmtTick(v)}</text>`,
+            ${said(yOfAxis(0, v)) ? svg`<text class="tick" x=${g.left - 8} y=${yOfAxis(0, v) + 4} text-anchor="end">${this._fmtTick(v)}</text>` : nothing}`,
         )}
         ${rightAxis
           ? svg`<text class="unit" x=${g.left + g.width + 8} y="12" text-anchor="start">${rightAxis.unit}</text>
@@ -648,15 +747,16 @@ export class PowerMeasureChart extends LitElement {
         ${xTicks.map(
           (t) => svg`
             <line class="grid v" x1=${xOf(t)} x2=${xOf(t)} y1=${plotTop} y2=${plotBottom}></line>
-            ${this.timeLabels ? svg`<text class="tick time" x=${xOf(t)} y=${plotBottom + 18} text-anchor="middle">${this._fmtTimeTick(t, view)}</text>` : nothing}`,
+            ${this.timeLabels && !(live && xOf(t) > g.left + g.width - 44) ? svg`<text class="tick time" x=${xOf(t)} y=${plotBottom + 18} text-anchor="middle">${this._fmtTimeTick(t, view)}</text>` : nothing}`,
         )}
+        ${this.timeLabels && live ? svg`<text class="tick time" x=${g.left + g.width} y=${plotBottom + 18} text-anchor="end">Now</text>` : nothing}
 
         <g clip-path="url(#plot-clip)">
           ${bands.map((b) => this._bandRect(b, view, bandCls, false))}
           ${paths.map(
             ({ s, d, bridge }) => svg`
               ${bridge ? svg`<path class="bridge" d=${bridge} stroke=${s.color} stroke-width=${this.strokeWidth}></path>` : nothing}
-              <path class="line" d=${d} stroke=${s.color} stroke-width=${this.strokeWidth}></path>`,
+              <path class="line" d=${d} stroke=${s.color} stroke-width=${s.width ?? this.strokeWidth} stroke-dasharray=${s.dash ? "5 4" : nothing}></path>`,
           )}
           ${dragBand && gesture.kind === "dragging"
             ? this._bandRect(dragBand, view, gesture.intent === "zoom" ? "zoom live" : "measure live", false)
@@ -849,9 +949,8 @@ export class PowerMeasureChart extends LitElement {
   `;
 }
 
-if (!customElements.get("ha-power-measure-chart")) {
-  customElements.define("ha-power-measure-chart", PowerMeasureChart);
-}
+// The chart does not register itself (0.9.0): the card registers it as `ha-power-measure-chart`; another bundle that
+// builds it in (Hearth, through src/lib.ts) registers its own tag, so two versions on one page never share a name.
 
 declare global {
   interface HTMLElementTagNameMap {

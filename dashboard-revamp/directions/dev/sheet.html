@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth directions contact sheet (dev only)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,400&family=Outfit:wght@200..700&display=swap">
+<link rel="stylesheet" href="../study.css">
+<style>
+  body { margin: 0; padding: 20px; background: #6a7480; font: 13px system-ui, sans-serif; color: #fff; }
+  .rowx { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .f { flex: none; }
+  .f p { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div class="rowx" id="out"></div>
+<script src="../study.js"></script>
+<script>
+  // ?dev=phone|tablet&theme=dark|light&scn=sunday|peak|needs&dir=abc&open=1&k=1
+  var q = new URLSearchParams(location.search), dev = q.get("dev") || "phone", k = +(q.get("k") || 1);
+  var out = document.getElementById("out"), sz = HearthStudy.SIZE[dev];
+  (q.get("dir") || "abc").split("").forEach(function (d) {
+    var f = document.createElement("div"); f.className = "f";
+    f.innerHTML = "<p>" + d + " " + dev + "</p><div style='width:" + sz[0] * k + "px'></div>";
+    out.appendChild(f);
+    var s = HearthStudy.mount(f.lastChild, { dir: d, dev: dev, theme: q.get("theme") || "dark", scn: q.get("scn") || "sunday" });
+    if (q.get("open")) s.toggle();
+    if (q.get("touch")) setTimeout(function () {
+      var fl = s.root.querySelector(q.get("open") ? ".more .flow" : ".float .flow")._flow;
+      if (!q.get("open")) s.showFloat([200, 120]);
+      fl.focus(q.get("touch"), null, true);
+    }, 700);
+  });
+</script>
+</body>
+</html>

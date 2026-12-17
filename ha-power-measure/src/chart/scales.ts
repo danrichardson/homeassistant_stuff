@@ -14,6 +14,9 @@ export interface ChartSeries {
   axis: 0 | 1;
   /** Draw this series' axis from zero (rates); levels and counters fit their own range. */
   anchorZero: boolean;
+  /** Optional: drawn dashed (a setpoint, a target) and at its own width; the chart's strokeWidth otherwise. */
+  dash?: boolean;
+  width?: number;
 }
 
 export interface ChartPoint {
@@ -79,14 +82,22 @@ const TIME_STEPS = [
  * zone's UTC offset at the view start; a DST change inside the view can shift
  * later ticks by an hour, which is cosmetic only.
  */
-export function timeTicks(view: TimeRange, offsetMs: number, targetTicks = 6): number[] {
+export function timeTicks(view: TimeRange, offsetMs: number, targetTicks = 6, minTicks = 4): number[] {
   const span = view.endMs - view.startMs;
   if (!(span > 0)) return [];
   const rough = span / Math.max(1, targetTicks);
-  const step = TIME_STEPS.find((s) => s >= rough) ?? TIME_STEPS[TIME_STEPS.length - 1]!;
-  const first = Math.ceil((view.startMs + offsetMs) / step) * step - offsetMs;
-  const out: number[] = [];
-  for (let t = first; t <= view.endMs; t += step) out.push(t);
+  let i = TIME_STEPS.findIndex((s) => s >= rough);
+  if (i < 0) i = TIME_STEPS.length - 1;
+  const at = (step: number): number[] => {
+    const first = Math.ceil((view.startMs + offsetMs) / step) * step - offsetMs;
+    const out: number[] = [];
+    for (let t = first; t <= view.endMs; t += step) out.push(t);
+    return out;
+  };
+  let out = at(TIME_STEPS[i]!);
+  // 0.9.1 (Hearth's 5A, Dan 2026-11-30): never fewer than `minTicks` marks (a 24 h graph with HA's sidebar open had
+  // two, 12 AM and 12 PM): a finer step while there is one
+  while (out.length < minTicks && i > 0) out = at(TIME_STEPS[--i]!);
   return out;
 }
 

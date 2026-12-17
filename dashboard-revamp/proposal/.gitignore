@@ -1,0 +1,5 @@
+# The screenshot of the live dashboard and the two built pages that embed it stay local:
+# the GitHub remote of this repo is public. Rebuild them with `python build.py`.
+current.jpg
+hearth-proposal.html
+preview.html

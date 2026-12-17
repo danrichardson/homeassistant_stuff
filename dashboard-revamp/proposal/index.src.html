@@ -1,0 +1,284 @@
+<title>Hearth Dashboard Proposal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/*HEARTH_CSS*/
+/*PAGE_CSS*/
+</style>
+
+<div class="bar">
+  <div class="wrap">
+    <span class="name">Hearth</span>
+    <div class="grp">Mockups
+      <div class="sw" role="group" aria-label="Mockup theme">
+        <button type="button" data-set-theme="dark">Dark</button><button type="button" data-set-theme="light">Light</button>
+      </div>
+    </div>
+    <div class="grp">Moment
+      <div class="sw" role="group" aria-label="Moment shown in the mockups">
+        <button type="button" data-set-scn="sunday">Sunday now</button><button type="button" data-set-scn="peak">Weekday peak</button><button type="button" data-set-scn="needs">Needs you</button><button type="button" data-set-scn="silent">Not answering</button>
+      </div>
+    </div>
+    <button type="button" class="go" data-try>Open full size</button>
+  </div>
+</div>
+
+<main class="pg wrap">
+  <header>
+    <h1>Hearth</h1>
+    <p class="lede">A new dashboard for the house. Four tiles say what matters. The more you touch one, the more it shows.</p>
+    <p class="status">Proposal, 22 Nov 2026, revised after an outside design review. Nothing is built and nothing on your Home Assistant has changed. It would live beside Essential until you say it replaces it. "Hearth" is a working name.</p>
+  </header>
+
+  <div class="fig">
+    <div class="frames hero">
+      <div class="cell"><div class="dev laptop" data-w="1904" data-h="1002" data-scale="laptop" data-sidebar data-min="0.34"></div></div>
+      <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.72"></div></div>
+    </div>
+    <p class="cap c"><b>Live mockups, not pictures.</b> Tap a tile, press a control, hold a room or a light. "Sunday now" uses values read from your system at 3:45 PM today; the other three moments are examples.</p>
+  </div>
+
+  <section>
+    <h2>The more you touch, the more it shows</h2>
+    <p class="prose">One ladder, the same on every screen. Each rung adds to the one before and repeats nothing from it.</p>
+    <div class="fig">
+      <div class="frames c4">
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74"></div><p class="cap"><b>1 Glance.</b> Four tiles, always these four, always here. One sentence each.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-focus="energy"></div><p class="cap"><b>2 Tap.</b> The tile opens where it is. The others shrink to a line but stay.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-focus="energy" data-all="1"></div><p class="cap"><b>3 All of it.</b> Every chart and list for that one subject.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-focus="energy" data-all="1" data-scroll="end"></div><p class="cap"><b>4 Tools.</b> The last row hands off to what you already have: Power Measure, the Energy dashboard, Grafana.</p></div>
+      </div>
+      <div class="under">
+        <p><strong>Tap acts.</strong> Lights, play, temperature: one tap, no confirmation. Tap again takes it back. Unlocking is the one deliberate hold.</p>
+        <p><strong>Hold floats more up.</strong> Hold a room for its volume, a light for its brightness, right where your finger is. Every hold has a plain twin: the same sliders are in "all of it".</p>
+        <p><strong>Trouble is plain, success is silent.</strong> A rust dot and a sentence when something needs you. No green ticks, no "all good".</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Calm when it is calm, loud when it is not</h2>
+    <p class="prose">The shape never changes; only the sentences do. A tile gets a rust dot when it has something to tell you, and the sentence says what.</p>
+    <div class="fig">
+      <div class="frames c3">
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="peak"></div><p class="cap"><b>A weekday at 6:20 PM.</b> On battery through peak. Nothing to do.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="needs"></div><p class="cap"><b>A bad afternoon.</b> Short for peak, a window open with the heat on, a door left open. The kitchen speaker is offline too and says nothing: nobody is asking for the kitchen.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="needs" data-focus="house"></div><p class="cap"><b>One tap later.</b> The open door is the first row. A tile that shrinks to a line keeps its dot and its sentence, so trouble is never inside a closed panel.</p></div>
+      </div>
+      <div class="under">
+        <p><strong>Rust means it needs you.</strong> Something is wrong now and it is yours to fix. An offline speaker turns rust when you ask for that room, not before.</p>
+        <p><strong>Worth knowing stays in ink.</strong> A window open with the heat off, a light left on: the second line says it, with no dot.</p>
+        <p><strong>The order is fixed.</strong> Inside a tile: doors and locks, then money, then comfort, then convenience. The four tiles never reorder.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>When the house does not answer</h2>
+    <p class="prose">Devices drop off, readings stop, commands get ignored. The dashboard never shows a state the house has not confirmed.</p>
+    <div class="fig">
+      <div class="frames c3">
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="silent"></div><p class="cap"><b>Not answering.</b> The battery's last report is 20 minutes old and the thermostat is gone. Each says so, with the last thing it knew. Nothing is drawn as zero or as off.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="silent" data-focus="house" data-patch="pressed"></div><p class="cap"><b>Pressed.</b> Garage wears a ring until the house reports the change. It does not light up first and hope.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="silent" data-focus="house" data-patch="noanswer"></div><p class="cap"><b>No answer.</b> The ring goes, the light is still off, and the tile names what ignored you.</p></div>
+      </div>
+      <div class="under">
+        <p><strong>Success is still silent.</strong> When the change arrives the ring goes and the new state is the confirmation. No toast, no tick.</p>
+        <p><strong>The wait is a setting.</strong> How long before it is called no answer, per kind of device: a light gets a second or two, the lock and the inverter longer.</p>
+        <p><strong>Try it.</strong> Choose "Not answering" in the bar, open House in the first mockup and tap Garage.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Laptop: nothing below the fold</h2>
+    <p class="prose">The dashboard is fitted to the window, in both directions. It shows everything that fits gives things up cheapest first when the window shrinks, and fills spare room with the next most useful thing when it grows. Your rule from the Power Measure table, applied to the whole page.</p>
+    <div class="fig">
+      <div class="frames win3">
+        <div class="cell"><div class="dev laptop" data-w="1440" data-h="900" data-scale="laptop" data-sidebar data-min="0.3"></div><p class="cap"><b>1440 x 900.</b> First to go: the extra charts and lists. All four tiles stay open.</p></div>
+        <div class="cell"><div class="dev laptop" data-w="1280" data-h="720" data-scale="laptop" data-sidebar data-min="0.3"></div><p class="cap"><b>1280 x 720.</b> Next: one tile open on a stage, the other three in a rail.</p></div>
+        <div class="cell"><div class="dev laptop" data-w="760" data-h="900" data-scale="laptop" data-min="0.3"></div><p class="cap"><b>Half a screen.</b> Same rail. Under 700 px wide it becomes the phone stack.</p></div>
+      </div>
+      <div class="under">
+        <p><strong>What may scroll, and why.</strong> On a phone, the "all of it" view (21 favorites and 16 circuits are longer than a phone). In a half-width window, the open tile's stage. Home Assistant's own dialogs.</p>
+        <p><strong>What never scrolls.</strong> The dashboard itself, on the laptop, at any window size down to half a screen. Text does not shrink to make that true: the four-up view is used only when every tile's content fits, measured. Otherwise it is the rail.</p>
+        <p><strong>Click a tile</strong> on the big overview and it takes the stage with everything it has; click it again to go back. Try it in the first mockup.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tablet: a rail and a stage, sized for a hand</h2>
+    <p class="prose">Not a second dashboard. The same four tiles sit in a rail; the one you tap takes the stage. Targets are 56 px and the type is larger. It behaves the same on the Pixel Tablet (Fully Kiosk, Chromium) and the iPads (Safari engine) because nothing in it depends on hover or on one browser. What fills the spare room is the one thing that differs by screen: on the laptop it is charts, because there you are reading the house; on the tablet it is controls for the room it hangs in, because there you are running it.</p>
+    <div class="fig">
+      <div class="frames tab2">
+        <div class="cell"><div class="dev tablet" data-w="1280" data-h="800" data-scale="tablet" data-min="0.3"></div><p class="cap"><b>Pixel Tablet, at rest.</b> Clock, weather, and favorites one tap from playing in this room. It returns here after a minute untouched.</p></div>
+        <div class="cell"><div class="dev tablet" data-w="1112" data-h="834" data-scale="tablet" data-focus="music" data-min="0.3"></div><p class="cap"><b>iPad 10.5, Music on stage.</b> Favorites become covers you can hit from across the counter.</p></div>
+      </div>
+      <div class="under">
+        <p><strong>It knows where it is.</strong> The kitchen tablet starts music in the kitchen. Room, resting screen, the one-minute timer and whether this screen may unlock the door are settings kept on the device. A wall tablet can lock, not unlock.</p>
+        <p><strong>One URL.</strong> The layout is chosen from the screen and the kind of pointer, so there is nothing to keep in step.</p>
+        <p><strong>Proof, not hope.</strong> The same walkthrough runs in Chromium and WebKit at tablet sizes before anything ships.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Energy: the planner's own sentence</h2>
+    <div class="two">
+      <p>Today the first screen shows eleven energy numbers and leaves the meaning to you. The Peak Shaver already knows the meaning: it publishes what it is doing and why (<code>learned_plan</code>: state, phase, reason). The tile leads with that sentence and the battery.</p>
+      <p>The numbers do not go away. Cost, grid and solar sit one tap down beside what comes next; the 24 hour chart is your Power Measure card; packs and circuits are in "all of it". When 0.8.1 adds the health line, it becomes the headline. Three things are kept apart: the headline is what powers the house now, the line under it is why or what the planner expects, and rows with a time are the plan.</p>
+    </div>
+    <div class="fig">
+      <div class="frames c3">
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="sunday" data-focus="energy"></div><p class="cap"><b>Today, for real.</b> Weekend, off-peak, 16.4 kWh usable. The next three steps of the plan in words.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="peak" data-focus="energy"></div><p class="cap"><b>Peak.</b> Battery feeds the house; the grid line is the circuits that are not on the inverter.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-scn="needs" data-focus="energy"></div><p class="cap"><b>Short for peak.</b> Charging now and still expecting to fall short: that is what earns the dot. A top-up that covers the gap stays quiet.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Music: rooms, not speakers</h2>
+    <p class="prose">Two questions, no Sonos vocabulary: what should play, and where. Kitchen is one room even though it is two speakers. The Sonos card stays one tap away for queues, alarms and line-in.</p>
+    <div class="fig">
+      <div class="frames c3">
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-patch="quiet" data-focus="music"></div><p class="cap"><b>1 Quiet house.</b> Your favorites, and the rooms.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-patch="favs" data-focus="music"></div><p class="cap"><b>2 Tap a favorite.</b> It plays here: on the kitchen tablet, in the kitchen.</p></div>
+        <div class="cell"><div class="dev phone" data-w="390" data-h="844" data-scale="phone" data-k="0.74" data-patch="three" data-focus="music"></div><p class="cap"><b>3 Tap rooms.</b> Add or drop them. That is all grouping is. Hold a room for its volume.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Light and dark</h2>
+    <p class="prose">Controls are ink, not color. Color is kept for meaning: rust for trouble, and yellow, blue and green for solar, grid and battery (checked for color-blind separation in both themes). It follows your Home Assistant theme.</p>
+    <div class="fig">
+      <div class="frames c2">
+        <div class="cell"><div class="dev tablet" data-w="1280" data-h="800" data-scale="tablet" data-theme="light" data-focus="energy" data-min="0.3"></div></div>
+        <div class="cell"><div class="dev tablet" data-w="1280" data-h="800" data-scale="tablet" data-theme="dark" data-focus="energy" data-min="0.3"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>From today's dashboard</h2>
+    <p class="prose">The pieces are right. What is off is that everything has the same weight, so nothing is a glance.</p>
+    <div class="fig">
+      <figure class="shot">
+        <img src="/*IMG*/" alt="The current Essential dashboard on the laptop, with six numbered markers" width="1500" height="789">
+        <span class="mk" style="left:20%;top:9.6%">1</span>
+        <span class="mk" style="left:20%;top:45.8%">2</span>
+        <span class="mk" style="left:45.6%;top:43%">3</span>
+        <span class="mk" style="left:45.6%;top:57%">4</span>
+        <span class="mk" style="left:62%;top:3.4%">5</span>
+        <span class="mk" style="left:20%;top:96.6%">6</span>
+      </figure>
+      <ol class="notes">
+        <li>Four dials in four units (dollars, percent, percent, hours). Each needs its label read.</li>
+        <li>Seven kWh figures at one weight. The answer you want is arithmetic on three of them.</li>
+        <li>Color as decoration. Red and bright blue here mean nothing is wrong.</li>
+        <li>Three wattages and five percentages with no names.</li>
+        <li>Thirteen tabs, and more behind double-tap and hold on the phone bar.</li>
+        <li>It continues below the fold.</li>
+      </ol>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Today</th><th>In Hearth</th></tr></thead>
+        <tbody>
+          <tr><td>Battery %, runtime buffer, target SOC, left to charge</td><td><b>Energy, glance:</b> the planner's sentence and the gauge. Packs in "all of it".</td></tr>
+          <tr><td>Daily cost, grid used, solar produced and forecast</td><td><b>Energy, open:</b> three figures.</td></tr>
+          <tr><td>Energy Balance graph</td><td><b>Energy:</b> the Power Measure card itself, on the laptop overview and in "all of it".</td></tr>
+          <tr><td>Inverter mode, behind a hold on the Solar tab</td><td><b>Energy, all of it:</b> a labeled three-way switch. The last thing to ship (see the plan).</td></tr>
+          <tr><td>Self-sufficiency dial</td><td>Not on the first screens. It is in the Energy dashboard, one link away.</td></tr>
+          <tr><td>Thermostat and the two ACs</td><td><b>Climate, glance and open.</b></td></tr>
+          <tr><td>Thermostat sensors list, with "Unknown"</td><td><b>Climate, open:</b> the range, and a plain line when a sensor stops reporting. Every room in "all of it".</td></tr>
+          <tr><td>Weather forecast</td><td><b>Climate, open.</b> The tablet's resting screen.</td></tr>
+          <tr><td>Sonos card, four copies on the desktop music view</td><td><b>Music:</b> rooms and favorites. The Sonos card behind "Sonos expert view".</td></tr>
+          <tr><td>Lights, lock, doors, windows (the Things tab)</td><td><b>House.</b></td></tr>
+          <tr><td>TOU metering tiles, two of the three cameras</td><td>Not carried. Those entities no longer exist.</td></tr>
+          <tr><td>Thirteen tabs, the phone bar and its hidden shortcuts</td><td>Gone. The four tiles are the navigation.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>How it would be built</h2>
+    <p class="prose">Stock Home Assistant cannot do this: nothing in it opens in place, and its layout reflows by width only, so it scrolls. So this is custom code, built the way the Power Measure card was. It is one card to Home Assistant and a small application to us: a shell and four tile modules.</p>
+    <div class="chain">
+      <div><h3>1 dashboard</h3><p>"Hearth": one view holding one card. Created once in the UI. Essential is untouched.</p></div>
+      <div><h3>1 shell</h3><p>Picks the arrangement, fits the blocks, remembers what is open, and owns what every tile shares: the rust dot, the pending ring, no answer. About sixty lines of YAML name your entities and rooms.</p></div>
+      <div><h3>4 tiles</h3><p>Energy, Climate, Music, House, as separate modules. Each declares what it reads and which services it calls, and hands the shell a sentence, whether it needs you, and its blocks.</p></div>
+      <div><h3>Your tools</h3><p>The deepest rung is what exists: Power Measure, more-info dialogs, the Sonos card, Energy dashboard, Grafana.</p></div>
+    </div>
+    <div class="ab">
+      <div class="pick"><span class="tag">A, recommended</span><h3>Custom card, your pipeline</h3>
+        <ul>
+          <li>Opens in place, fits the window, one definition for three screens.</li>
+          <li>TypeScript and Lit, unit and browser tests, versioned deploy with rollback, no restart.</li>
+          <li>Uses only the public card contract. Of the 22 community add-ons now installed it needs one (kiosk-mode, to hide the header).</li>
+          <li>Cost: several working sessions before it beats Essential. The code is ours to keep up.</li>
+        </ul>
+      </div>
+      <div><span class="tag">B</span><h3>Stock and community cards</h3>
+        <ul>
+          <li>Fastest to something on screen.</li>
+          <li>Pop-ups, not opening in place. No fit to the window. A layout per screen, kept in step by hand.</li>
+          <li>It is what Essential is built from. Bubble Card needed a fix release for three Home Assistant updates this year; the installed browser_mod is a major version behind.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="two" style="margin-top:22px">
+      <div><h3>What it touches</h3><p>One new dashboard and one resource line. No automations, helpers, integrations or restarts. The first build is read-only.</p></div>
+      <div><h3>Not verified yet</h3><p>Touch on the real tablets. Life inside real Home Assistant: its header, sidebar and dialogs, a theme switch, 200% zoom, larger system text. Which planner is in control (the tile must check). Cover art for favorites: the names are there now, the covers come from the media browser. The older iPad lacks one animation feature, so motion is built on what both have.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Plan</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Step</th><th>You get</th><th>Proof before it counts</th></tr></thead>
+        <tbody>
+          <tr><td>1 Shell and four sentences</td><td>Hearth beside Essential on the phone, the laptop and both tablets. All four glance sentences on real data. Read-only.</td><td>Every sentence and every dot is right for three days; you tell me each time one lies. It fits inside real Home Assistant at four window sizes and at 200% zoom.</td></tr>
+          <tr><td>2 Energy, opened</td><td>Flow, plan and figures. Still read-only.</td><td>It matches the planner under both planners, by-hand mode and a stale reading included.</td></tr>
+          <tr><td>3 Climate and House</td><td>The first controls, with the pending ring and no answer.</td><td>Every control round-trips on the real devices, the lock included. One device unplugged on purpose says so.</td></tr>
+          <tr><td>4 Music</td><td>Favorites and rooms.</td><td>Start, add a room, drop a room, change one room's volume, ask for an offline speaker, on the real system.</td></tr>
+          <tr><td>5 Tablets</td><td>Kiosk on the Pixel and the iPad, device settings.</td><td>You do five jobs by hand on each: play a favorite, change the temperature, find out why a tile has a dot, read the plan, walk away and see it rest.</td></tr>
+          <tr><td>6 Inverter switch</td><td>The one control that can fight an automation.</td><td>Not before the tile shows which planner is in control. A change by hand says who wins and until when, on the real inverter.</td></tr>
+          <tr><td>7 Retire</td><td>Essential's tabs go as you stop opening them.</td><td>Your call, tab by tab.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Five decisions</h2>
+    <p class="prose">Everything else I will decide and show you. Two defaults changed in review: the tablet at rest and the lock. Say "defaults" and I start on step 1.</p>
+    <div class="dec">
+      <div><h3>How to build it</h3><p class="d">A custom card.</p><p class="o">Stock and community cards.</p></div>
+      <div><h3>The tablet at rest</h3><p class="d">Clock, weather and favorites.</p><p class="o">Whatever was open last.</p></div>
+      <div><h3>The kitchen</h3><p class="d">One room; its two speakers move together.</p><p class="o">Front and Rear as two rooms.</p></div>
+      <div><h3>The lock on the first screen</h3><p class="d">Shows the state. Unlock is a hold, one tap in. Wall tablets lock only.</p><p class="o">Lock and unlock from the first screen, on every device.</p></div>
+      <div><h3>Order of the tiles</h3><p class="d">Energy, Climate, Music, House.</p><p class="o">Your order.</p></div>
+    </div>
+  </section>
+</main>
+
+<div class="try" id="try" hidden>
+  <div class="try-bar">
+    <div class="sw" role="group" aria-label="Mockup theme"><button type="button" data-set-theme="dark">Dark</button><button type="button" data-set-theme="light">Light</button></div>
+    <div class="sw" role="group" aria-label="Moment"><button type="button" data-set-scn="sunday">Sun</button><button type="button" data-set-scn="peak">Peak</button><button type="button" data-set-scn="needs">Needs</button><button type="button" data-set-scn="silent">Down</button></div>
+    <button type="button" class="go x" data-close>Close</button>
+  </div>
+  <div class="try-mount"></div>
+</div>
+
+<script>
+/*HEARTH_JS*/
+</script>
+<script>
+/*PAGE_JS*/
+</script>

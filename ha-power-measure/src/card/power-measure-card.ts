@@ -5,7 +5,7 @@
 
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import "../chart/history-chart";
+import { PowerMeasureChart } from "../chart/history-chart";
 import type { RangesChangedDetail, ViewChangedDetail, ZoomSelectedDetail } from "../chart/history-chart";
 import type { ChartPoint, ChartSeries } from "../chart/scales";
 import {
@@ -56,6 +56,9 @@ import { VERSION } from "../version";
 import { parseConfig, type ResolvedConfig, type ResolvedSeries } from "./config";
 import { iconClock, iconClose, iconInfo, iconMeasure, iconPlus, iconZoomIn, iconZoomOut } from "./icons";
 import { cardStyles } from "./styles";
+
+// The card's chart, under its own name (0.9.0: the chart module no longer registers itself; see src/lib.ts).
+if (!customElements.get("ha-power-measure-chart")) customElements.define("ha-power-measure-chart", PowerMeasureChart);
 
 /** Up to this many hours the raw history is fetched once and reused for every selection. */
 const RAW_WINDOW_MAX_HOURS = 48;

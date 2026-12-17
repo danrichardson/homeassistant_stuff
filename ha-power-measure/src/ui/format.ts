@@ -97,6 +97,11 @@ export function localInputToUtcMs(value: string, timeZone?: string): number | nu
   return valid.length > 0 ? Math.min(...valid) : Math.max(...all);
 }
 
+/** "6 AM" (a time on the hour, as a time axis marks it). */
+export function formatHour(utcMs: number, timeZone?: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { ...(timeZone ? { timeZone } : {}), hour: "numeric" }).format(new Date(utcMs));
+}
+
 export function formatClock(utcMs: number, timeZone?: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, {
     ...(timeZone ? { timeZone } : {}),

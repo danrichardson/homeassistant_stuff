@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectedKwh, MIN, type MinuteSample } from "../../dev/synthetic";
 import { zoomDrag } from "./gestures";
+import { VERSION } from "../../src/version";
 
 // End-to-end tests against the local demo (a simulated HA with SYNTHETIC data).
 // They verify the card's behaviour in a real browser. They do NOT verify a live
@@ -413,7 +414,7 @@ test.describe("layout and themes", () => {
     await open(page, "debug=1");
     const grid = await page.evaluate(() => (window as any).__card.getGridOptions());
     expect(grid).toEqual({ columns: "full", rows: "auto", min_columns: 6 });
-    await expect(page.locator("pre.debug")).toContainText('"version": "0.8.2"');
+    await expect(page.locator("pre.debug")).toContainText(`"version": "${VERSION}"`);
   });
 
   test("phone width: nothing overflows horizontally", async ({ page }) => {

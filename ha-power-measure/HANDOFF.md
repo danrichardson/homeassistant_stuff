@@ -8,6 +8,13 @@ the docs name his LAN IP and Proxmox hosts, so never push without asking him**; 
 are git-ignored). **0.8.0 to 0.8.2 are in the working tree, NOT committed** (Dan commits when he asks for it).
 What changed when: [CHANGELOG.md](CHANGELOG.md).
 
+**2026-12-01, 0.9.1 (deployed): at least four time marks, "Now" at the end** (Hearth's polish, Dan's 5A; CHANGELOG).
+**2026-11-30, 0.9.0 (deployed): Hearth builds this chart in.** `src/lib.ts` exports the chart; the chart no longer
+registers itself (the card registers `ha-power-measure-chart`, Hearth `hearth-chart`); `holdMs` (a held finger reads,
+then slides to measure) and `chart-tap` are opt-in, so this card is unchanged. A change to `src/chart/` now ships in
+Hearth too: run both projects' tests (`../hearth`: `npm run gate`). Known: ui.spec "the panel's head stays on one
+line" fails at its narrow width, also on 0.8.2's code.
+
 ## 1. What it is, in one minute
 
 A Home Assistant dashboard card, `custom:ha-power-measure-card`, written in TypeScript + Lit and shipped as one

@@ -47,6 +47,15 @@ describe("time ticks", () => {
     for (const t of timeTicks(view, offset)) expect((t + offset) % HOUR).toBe(0);
   });
 
+  it("never fewer than four marks: a narrow 24 h graph steps every 6 hours, not 12", () => {
+    const view = { startMs: T0 + 30 * MIN, endMs: T0 + 24 * HOUR + 30 * MIN };
+    const ticks = timeTicks(view, 0, 3);
+    expect(ticks.length).toBe(4);
+    for (const t of ticks) expect(t % (6 * HOUR)).toBe(0);
+    // wide: every 3 hours
+    for (const t of timeTicks(view, 0, 9)) expect(t % (3 * HOUR)).toBe(0);
+  });
+
   it("returns nothing for an empty view", () => {
     expect(timeTicks({ startMs: T0, endMs: T0 }, 0)).toEqual([]);
   });
